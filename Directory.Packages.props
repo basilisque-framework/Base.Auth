@@ -72,10 +72,10 @@
     <PackageVersion Include="System.Text.Json" Version="$(DotNetPackageVersion)" />
 
     <!-- EF Core -->
-    <PackageVersion Include="Basilisque.DataAccess.EntityFramework.Relational" Version="1.0.0-Preview00047" />
-    <PackageVersion Include="Basilisque.DataAccess.EntityFramework.SqlServer" Version="1.0.0-Preview00047" />
-    <PackageVersion Include="Basilisque.DataAccess.EntityFramework.SQLite" Version="1.0.0-Preview00047" />
-    <PackageVersion Include="Basilisque.DataAccess.EntityFramework.PostgreSQL" Version="1.0.0-Preview00047" />
+    <PackageVersion Include="Basilisque.DataAccess.EntityFramework.Relational" Version="1.0.0-preview.49" />
+    <PackageVersion Include="Basilisque.DataAccess.EntityFramework.SqlServer" Version="1.0.0-preview.49" />
+    <PackageVersion Include="Basilisque.DataAccess.EntityFramework.SQLite" Version="1.0.0-preview.49" />
+    <PackageVersion Include="Basilisque.DataAccess.EntityFramework.PostgreSQL" Version="1.0.0-preview.49" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="$(DotNetPackageVersion)" />
