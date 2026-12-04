@@ -15,6 +15,8 @@
 */
 
 using Basilisque.Base.Auth.Server.Identity;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -34,12 +36,37 @@ public static class LocalUserServiceCollectionExtensions
         public IdentityBuilder AddBaseAuthLocalUsers(Action<IdentityOptions>? configure = null)
         {
             services.TryAddScoped<ILocalUserAdmission, LocalUserAdmission>();
-            services.AddAuthentication().AddIdentityCookies();
+            services.AddAntiforgery();
+            var authentication = services.AddAuthentication();
+            authentication.AddIdentityCookies();
+            authentication.AddCookie(RequiredPasswordChange.Scheme, options =>
+            {
+                options.Cookie.Name = "__Host-Base.Auth.PasswordChange";
+                options.Cookie.Path = "/";
+                options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                options.ExpireTimeSpan = TimeSpan.FromMinutes(10);
+                options.SlidingExpiration = false;
+            });
             services.ConfigureApplicationCookie(options =>
             {
                 options.LoginPath = "/Identity/Account/Login";
-                options.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                 options.SlidingExpiration = false;
+                var redirectToLogin = options.Events.OnRedirectToLogin;
+                options.Events.OnRedirectToLogin = async context =>
+                {
+                    if (context.Request.Path != LocalUserEndpointRouteBuilderExtensions.AuthorizationPath &&
+                        context.Request.Path != RequiredPasswordChange.Path &&
+                        (await context.HttpContext.AuthenticateAsync(RequiredPasswordChange.Scheme)).Succeeded)
+                    {
+                        var destination = context.Properties.RedirectUri ??
+                            (context.Request.PathBase + context.Request.Path + context.Request.QueryString).ToString();
+                        context.Response.Redirect(RequiredPasswordChange.Redirect(context.HttpContext, destination));
+                        return;
+                    }
+
+                    await redirectToLogin(context);
+                };
             });
             services.AddOpenIddict().AddServer(options =>
             {
@@ -53,6 +80,7 @@ public static class LocalUserServiceCollectionExtensions
                 configure?.Invoke(options);
             })
                 .AddUserValidator<LocalUserContextValidator>()
+                .AddUserManager<LocalUserManager>()
                 .AddSignInManager<LocalUserSignInManager>()
                 .AddDefaultTokenProviders();
         }

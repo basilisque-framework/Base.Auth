@@ -116,6 +116,8 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
             _application.MapBaseAuthLocalUserAuthorization();
             _application.MapGet("/api/me", (HttpContext context) => Results.Ok(context.User.GetBaseAuthActor()))
                 .RequireAuthorization(BaseAuthPolicies.User);
+            _application.MapGet("/test/account", () => Results.NoContent())
+                .RequireAuthorization(policy => policy.AddAuthenticationSchemes(IdentityConstants.ApplicationScheme).RequireAuthenticatedUser());
             _application.MapPost("/test/sign-in", async (HttpContext context, SignInManager<LocalUser> signIn) =>
             {
                 var password = context.Request.Query.ContainsKey("wrong-password") ? "invalid" : LocalUserTests.Password;

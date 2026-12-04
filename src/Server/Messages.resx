@@ -88,4 +88,13 @@
   <data name="InvalidLocalUserContext" xml:space="preserve">
     <value>An assigned context must contain between 1 and 256 characters and cannot be whitespace only.</value>
   </data>
+  <data name="PasswordChangeTitle" xml:space="preserve"><value>Change your password to sign in</value></data>
+  <data name="PasswordChangeHelp" xml:space="preserve"><value>Enter your current password again and choose a new one to finish signing in.</value></data>
+  <data name="PasswordChangeInvalidInput" xml:space="preserve"><value>Enter your current password and enter the same new password twice.</value></data>
+  <data name="CurrentPassword" xml:space="preserve"><value>Current password</value></data>
+  <data name="NewPassword" xml:space="preserve"><value>New password</value></data>
+  <data name="ConfirmNewPassword" xml:space="preserve"><value>Repeat new password</value></data>
+  <data name="SavePasswordAndContinue" xml:space="preserve"><value>Save password and continue</value></data>
+  <data name="PasswordChangeRequiresPassword" xml:space="preserve"><value>This account must already have a password.</value></data>
+  <data name="PasswordMustDiffer" xml:space="preserve"><value>Choose a password that differs from your current password.</value></data>
 </root>

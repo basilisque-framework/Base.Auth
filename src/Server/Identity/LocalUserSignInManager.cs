@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Security.Claims;
 
 namespace Basilisque.Base.Auth.Server.Identity;
 
@@ -39,4 +40,30 @@ internal sealed class LocalUserSignInManager : SignInManager<LocalUser>
 
     public override Task<SignInResult> PasswordSignInAsync(LocalUser user, string password, bool isPersistent, bool lockoutOnFailure)
         => base.PasswordSignInAsync(user, password, isPersistent, lockoutOnFailure: true);
+
+    public override async Task SignInWithClaimsAsync(LocalUser user, AuthenticationProperties? authenticationProperties,
+        IEnumerable<Claim> additionalClaims)
+    {
+        if (!user.PasswordChangeRequired)
+        {
+            if ((await Context.AuthenticateAsync(RequiredPasswordChange.Scheme)).Succeeded)
+                await Context.SignOutAsync(RequiredPasswordChange.Scheme);
+            await base.SignInWithClaimsAsync(user, authenticationProperties, additionalClaims);
+            return;
+        }
+
+        var principal = await CreateUserPrincipalAsync(user);
+        principal.Identities.First().AddClaims(additionalClaims);
+        var pending = new AuthenticationProperties();
+        pending.Items[RequiredPasswordChange.Persistent] = authenticationProperties?.IsPersistent == true ? "1" : null;
+        await Context.SignOutAsync(AuthenticationScheme);
+        await Context.SignInAsync(RequiredPasswordChange.Scheme, principal, pending);
+        Context.User = new ClaimsPrincipal(new ClaimsIdentity());
+    }
+
+    public override async Task SignOutAsync()
+    {
+        await Context.SignOutAsync(RequiredPasswordChange.Scheme);
+        await base.SignOutAsync();
+    }
 }

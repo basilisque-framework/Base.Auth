@@ -17,7 +17,7 @@ partial class LocalIdentityDbContextModelSnapshot : ModelSnapshot
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "10.0.13")
+            .HasAnnotation("ProductVersion", "10.0.15")
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -62,6 +62,9 @@ partial class LocalIdentityDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("NormalizedUserName")
                     .HasMaxLength(256)
                     .HasColumnType("nvarchar(256)");
+
+                b.Property<bool>("PasswordChangeRequired")
+                    .HasColumnType("bit");
 
                 b.Property<string>("PasswordHash")
                     .HasColumnType("nvarchar(max)");

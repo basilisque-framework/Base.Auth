@@ -16,7 +16,7 @@
 
 namespace Basilisque.Base.Auth.Server;
 
-/// <summary>Identifies the localizer and stable keys for Base.Auth protocol error descriptions.</summary>
+/// <summary>Identifies the localizer and stable keys for Base.Auth protocol and sign-in messages.</summary>
 public sealed class AuthProtocolMessages
 {
     private AuthProtocolMessages()
@@ -44,9 +44,32 @@ public sealed class AuthProtocolMessages
     /// <summary>The request requires sign-in.</summary>
     public const string SignInRequired = nameof(SignInRequired);
 
+    /// <summary>The required password change page heading.</summary>
+    public const string PasswordChangeTitle = nameof(PasswordChangeTitle);
+
+    /// <summary>Instructions on the required password change page.</summary>
+    public const string PasswordChangeHelp = nameof(PasswordChangeHelp);
+
+    /// <summary>A submitted password is missing or the confirmation does not match.</summary>
+    public const string PasswordChangeInvalidInput = nameof(PasswordChangeInvalidInput);
+
+    /// <summary>The current password label.</summary>
+    public const string CurrentPassword = nameof(CurrentPassword);
+
+    /// <summary>The new password label.</summary>
+    public const string NewPassword = nameof(NewPassword);
+
+    /// <summary>The password confirmation label.</summary>
+    public const string ConfirmNewPassword = nameof(ConfirmNewPassword);
+
+    /// <summary>The button to submit a password change and finish sign-in.</summary>
+    public const string SavePasswordAndContinue = nameof(SavePasswordAndContinue);
+
     internal static IReadOnlyList<string> Keys { get; } =
     [
         AccountNoLongerAuthorized, ClientAssertionInvalidOrReplayed, ClientNotProvisionedForFirstPartySignIn,
-        InteractiveConsentUnavailable, InvalidAuthorizationCode, ProductAccessDenied, SignInRequired
+        InteractiveConsentUnavailable, InvalidAuthorizationCode, ProductAccessDenied, SignInRequired,
+        PasswordChangeTitle, PasswordChangeHelp, PasswordChangeInvalidInput, CurrentPassword, NewPassword,
+        ConfirmNewPassword, SavePasswordAndContinue
     ];
 }

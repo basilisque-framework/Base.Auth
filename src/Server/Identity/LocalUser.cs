@@ -38,4 +38,9 @@ public sealed class LocalUser : IdentityUser<Guid>
     /// Gets or sets whether the user can sign in to the product.
     /// </summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Gets whether the user must choose a new password before completing the next sign-in.
+    /// </summary>
+    public bool PasswordChangeRequired { get; internal set; }
 }

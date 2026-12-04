@@ -61,6 +61,9 @@ partial class Identity_InitialLocalIdentity
                     .HasMaxLength(256)
                     .HasColumnType("TEXT");
 
+                b.Property<bool>("PasswordChangeRequired")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("PasswordHash")
                     .HasColumnType("TEXT");
 

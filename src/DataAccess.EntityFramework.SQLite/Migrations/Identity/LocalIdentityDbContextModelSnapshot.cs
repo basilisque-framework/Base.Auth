@@ -15,7 +15,7 @@ partial class LocalIdentityDbContextModelSnapshot : ModelSnapshot
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
-        modelBuilder.HasAnnotation("ProductVersion", "10.0.13");
+        modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
         modelBuilder.Entity("Basilisque.Base.Auth.Server.Identity.LocalUser", b =>
             {
@@ -57,6 +57,9 @@ partial class LocalIdentityDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("NormalizedUserName")
                     .HasMaxLength(256)
                     .HasColumnType("TEXT");
+
+                b.Property<bool>("PasswordChangeRequired")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("PasswordHash")
                     .HasColumnType("TEXT");

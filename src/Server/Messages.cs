@@ -25,6 +25,10 @@ internal static class Messages
 
     internal static string InvalidLocalUserContext => get(nameof(InvalidLocalUserContext));
 
+    internal static string PasswordChangeRequiresPassword => get(nameof(PasswordChangeRequiresPassword));
+
+    internal static string PasswordMustDiffer => get(nameof(PasswordMustDiffer));
+
     internal static string AmbiguousProductIdentity => get(nameof(AmbiguousProductIdentity));
 
     internal static string AuthenticatedClientNotFound => get(nameof(AuthenticatedClientNotFound));

@@ -26,6 +26,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Basilisque.Base.Auth.Server.Integration.Tests;
@@ -119,6 +120,90 @@ public sealed class LocalUserTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
     }
 
+    /// <summary>A pending password change uses a restricted cookie until the password is changed.</summary>
+    [Test]
+    public async Task AuthorizeAsync_ShouldIssueCodeOnlyAfterPasswordChange_WhenChangeIsRequired()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true);
+        var userId = await provisionAsync(environment);
+        await requireChangeAsync(environment, userId);
+        using var login = await environment.Http.PostAsync("/test/sign-in", content: null);
+        login.EnsureSuccessStatusCode();
+        var pendingCookie = readCookie(login, "__Host-Base.Auth.PasswordChange");
+        var authorizeUrl = authorizationUrl();
+        using var protectedAccount = await sendAsync(environment, HttpMethod.Get, new Uri("/test/account", UriKind.Relative), pendingCookie);
+        await Assert.That(new Uri(ProtocolTestEnvironment.Issuer, protectedAccount.Headers.Location!).AbsolutePath)
+            .IsEqualTo("/Identity/Account/RequiredPasswordChange");
+        using var pending = await sendAsync(environment, HttpMethod.Get, new Uri(authorizeUrl, UriKind.Relative), pendingCookie);
+        var changeUrl = pending.Headers.Location ?? throw new InvalidOperationException("The password-change redirect is missing.");
+        await Assert.That(new Uri(ProtocolTestEnvironment.Issuer, changeUrl).AbsolutePath)
+            .IsEqualTo("/Identity/Account/RequiredPasswordChange");
+        using var page = await sendAsync(environment, HttpMethod.Get, changeUrl, pendingCookie);
+        page.EnsureSuccessStatusCode();
+        var antiforgeryCookie = page.Headers.GetValues("Set-Cookie").Select(value => value.Split(';')[0]).Single();
+        var html = await page.Content.ReadAsStringAsync();
+        var token = WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value);
+        var cookies = $"{pendingCookie}; {antiforgeryCookie}";
+        const string newPassword = "ChangedIntegration!456";
+
+        // Act
+        using var change = await sendAsync(environment, HttpMethod.Post, changeUrl, cookies,
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = token, ["currentPassword"] = Password,
+                ["newPassword"] = newPassword, ["confirmPassword"] = newPassword
+            }));
+
+        // Assert
+        await Assert.That(change.Headers.Location?.OriginalString).IsEqualTo(authorizeUrl);
+        var session = readCookie(change, ".AspNetCore.Identity.Application");
+        using var authorized = await sendAsync(environment, HttpMethod.Get, change.Headers.Location!, session);
+        var code = QueryHelpers.ParseQuery(authorized.Headers.Location?.Query)["code"].ToString();
+        await Assert.That(code).IsNotNullOrEmpty();
+        using var exchange = await exchangeAsync(environment, code, Verifier);
+        await Assert.That(exchange.StatusCode).IsEqualTo(HttpStatusCode.OK);
+    }
+
+    /// <summary>A code issued before the switch cannot be exchanged after the account requires a password change.</summary>
+    [Test]
+    public async Task ExchangeCodeAsync_ShouldRejectExistingCode_WhenPasswordChangeBecomesRequired()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true);
+        var userId = await provisionAsync(environment);
+        var code = await authorizeAsync(environment);
+        await requireChangeAsync(environment, userId);
+
+        // Act
+        using var response = await exchangeAsync(environment, code, Verifier);
+
+        // Assert
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+    }
+
+    /// <summary>An account can finish the requirement using a verified password-reset link.</summary>
+    [Test]
+    public async Task ResetPasswordAsync_ShouldClearRequirement_WhenResetSucceeds()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true);
+        var userId = await provisionAsync(environment);
+        await requireChangeAsync(environment, userId);
+        await using var scope = environment.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<LocalUser>>();
+        var user = (await users.FindByIdAsync(userId))!;
+        var token = await users.GeneratePasswordResetTokenAsync(user);
+
+        // Act
+        await ensureSuccessAsync(users.ResetPasswordAsync(user, token, "RecoveredIntegration!456"));
+
+        // Assert
+        await using var verification = environment.CreateScope();
+        var saved = await verification.ServiceProvider.GetRequiredService<UserManager<LocalUser>>().FindByIdAsync(userId);
+        await Assert.That(saved!.PasswordChangeRequired).IsFalse();
+    }
+
     /// <summary>Checks that an application cookie alone cannot authorize a bearer API call.</summary>
     [Test]
     public async Task UserPolicy_ShouldRejectCookie_WhenAccessTokenIsMissing()
@@ -208,10 +293,26 @@ public sealed class LocalUserTests
         return user.Id.ToString("D");
     }
 
-    private static async Task<string> authorizeAsync(ProtocolTestEnvironment environment)
+    private static async Task requireChangeAsync(ProtocolTestEnvironment environment, string userId)
+    {
+        await using var scope = environment.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<LocalUser>>();
+        var user = (await users.FindByIdAsync(userId))!;
+        await ensureSuccessAsync(users.RequirePasswordChangeAsync(user));
+    }
+
+    private static async Task<HttpResponseMessage> sendAsync(ProtocolTestEnvironment environment, HttpMethod method, Uri url,
+        string cookie, HttpContent? content = null)
+    {
+        using var request = new HttpRequestMessage(method, url) { Content = content };
+        request.Headers.Add("Cookie", cookie);
+        return await environment.Http.SendAsync(request);
+    }
+
+    private static string authorizationUrl()
     {
         var challenge = WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(Verifier)));
-        using var request = new HttpRequestMessage(HttpMethod.Get, QueryHelpers.AddQueryString("/connect/authorize", new Dictionary<string, string?>
+        return QueryHelpers.AddQueryString("/connect/authorize", new Dictionary<string, string?>
         {
             ["client_id"] = ClientId,
             ["redirect_uri"] = Redirect,
@@ -221,7 +322,12 @@ public sealed class LocalUserTests
             ["code_challenge_method"] = "S256",
             ["state"] = "test-state",
             ["nonce"] = "test-nonce"
-        }));
+        });
+    }
+
+    private static async Task<string> authorizeAsync(ProtocolTestEnvironment environment)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, authorizationUrl());
         request.Headers.Add("Cookie", await signInAsync(environment));
         using var response = await environment.Http.SendAsync(request);
         var location = response.Headers.Location ?? throw new InvalidOperationException(await response.Content.ReadAsStringAsync());
@@ -235,9 +341,12 @@ public sealed class LocalUserTests
     {
         using var response = await environment.Http.PostAsync("/test/sign-in", content: null);
         response.EnsureSuccessStatusCode();
-        return response.Headers.GetValues("Set-Cookie").Select(value => value.Split(';')[0])
-            .Single(value => value.StartsWith(".AspNetCore.Identity.Application=", StringComparison.Ordinal));
+        return readCookie(response, ".AspNetCore.Identity.Application");
     }
+
+    private static string readCookie(HttpResponseMessage response, string name)
+        => response.Headers.GetValues("Set-Cookie").Select(value => value.Split(';')[0])
+            .Single(value => value.StartsWith(name + "=", StringComparison.Ordinal) && value.Length > name.Length + 1);
 
     private static Task<HttpResponseMessage> exchangeAsync(ProtocolTestEnvironment environment, string code, string verifier)
         => environment.Http.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>

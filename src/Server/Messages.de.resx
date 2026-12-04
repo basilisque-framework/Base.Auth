@@ -88,4 +88,13 @@
   <data name="InvalidLocalUserContext" xml:space="preserve">
     <value>Ein zugewiesener Kontext muss 1 bis 256 Zeichen enthalten und darf nicht nur aus Leerraum bestehen.</value>
   </data>
+  <data name="PasswordChangeTitle" xml:space="preserve"><value>Ändern Sie Ihr Passwort</value></data>
+  <data name="PasswordChangeHelp" xml:space="preserve"><value>Geben Sie Ihr bisheriges Passwort noch einmal ein und wählen Sie ein neues, um die Anmeldung abzuschließen.</value></data>
+  <data name="PasswordChangeInvalidInput" xml:space="preserve"><value>Geben Sie Ihr aktuelles Passwort ein und wiederholen Sie das neue Passwort.</value></data>
+  <data name="CurrentPassword" xml:space="preserve"><value>Aktuelles Passwort</value></data>
+  <data name="NewPassword" xml:space="preserve"><value>Neues Passwort</value></data>
+  <data name="ConfirmNewPassword" xml:space="preserve"><value>Neues Passwort wiederholen</value></data>
+  <data name="SavePasswordAndContinue" xml:space="preserve"><value>Passwort speichern und weiter</value></data>
+  <data name="PasswordChangeRequiresPassword" xml:space="preserve"><value>Für dieses Konto muss bereits ein Passwort eingerichtet sein.</value></data>
+  <data name="PasswordMustDiffer" xml:space="preserve"><value>Wählen Sie ein Passwort, das sich von Ihrem aktuellen Passwort unterscheidet.</value></data>
 </root>

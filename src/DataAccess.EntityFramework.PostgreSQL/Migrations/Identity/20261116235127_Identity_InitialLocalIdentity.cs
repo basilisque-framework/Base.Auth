@@ -24,6 +24,7 @@ public partial class Identity_InitialLocalIdentity : Migration
                 Email = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true),
                 NormalizedEmail = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true),
                 EmailConfirmed = table.Column<bool>(type: "boolean", nullable: false),
+                PasswordChangeRequired = table.Column<bool>(type: "boolean", nullable: false),
                 PasswordHash = table.Column<string>(type: "text", nullable: true),
                 SecurityStamp = table.Column<string>(type: "text", nullable: true),
                 ConcurrencyStamp = table.Column<string>(type: "text", nullable: true),

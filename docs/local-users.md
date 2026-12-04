@@ -109,6 +109,22 @@ account blocks sign-in and authorization code exchange. Already issued access to
 remain valid until expiry. The local user flow uses short-lived access tokens and a
 browser session for repeat authorization. It does not issue refresh tokens.
 
+### Require a password change at next sign-in
+
+From an authorized administration operation, call
+`users.RequirePasswordChangeAsync(user)` on the registered
+`UserManager<LocalUser>` and check its `IdentityResult`. The extension is in
+`Basilisque.Base.Auth.Server.Identity`. The account must already have a password.
+Apply the local Identity migrations before using this feature.
+
+The next successful credential check creates a short-lived cookie for the
+password-change page mapped by `MapBaseAuthLocalUserAuthorization()`. Base.Auth
+completes the regular sign-in and resumes the local return URL after the user
+chooses a different password. A successful Identity password reset also clears
+the requirement. Requiring a change invalidates pending authorization codes
+and rotates the account's security stamp. Already issued access tokens remain
+valid until expiry.
+
 Use a persistent, protected ASP.NET Core Data Protection key ring in production.
 Share it across instances of the same host so Identity cookies and recovery tokens
 can be validated across restarts and instances.

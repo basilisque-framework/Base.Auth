@@ -50,7 +50,11 @@ public static class LocalUserEndpointRouteBuilderExtensions
         /// Maps the authorization endpoint for provisioned local accounts.
         /// </summary>
         public IEndpointConventionBuilder MapBaseAuthLocalUserAuthorization()
-            => endpoints.MapMethods(AuthorizationPath, [HttpMethods.Get, HttpMethods.Post], authorizeAsync).AllowAnonymous();
+        {
+            endpoints.MapMethods(RequiredPasswordChange.Path, [HttpMethods.Get, HttpMethods.Post], RequiredPasswordChange.HandleAsync)
+                .AllowAnonymous();
+            return endpoints.MapMethods(AuthorizationPath, [HttpMethods.Get, HttpMethods.Post], authorizeAsync).AllowAnonymous();
+        }
     }
 
     private static async Task<IResult> authorizeAsync(HttpContext context, SignInManager<LocalUser> signIn,
@@ -73,7 +77,7 @@ public static class LocalUserEndpointRouteBuilderExtensions
             (maxAge == 0 || issuedAt is null || (DateTimeOffset.UtcNow - issuedAt.Value).TotalSeconds > maxAge);
         var user = authentication.Succeeded && !renew ? await signIn.ValidateSecurityStampAsync(authentication.Principal) : null;
 
-        if (user is null)
+        if (user is null || user.PasswordChangeRequired)
         {
             if (request.HasPromptValue(PromptValues.None))
                 return protocolError(Errors.LoginRequired, localizer, AuthProtocolMessages.SignInRequired);
@@ -103,7 +107,11 @@ public static class LocalUserEndpointRouteBuilderExtensions
                     query = query.Add(parameter.Key, value ?? "");
             }
 
-            return Results.Challenge(new AuthenticationProperties { RedirectUri = returnPath + query }, [IdentityConstants.ApplicationScheme]);
+            var destination = returnPath + query;
+            if (!renew && (await context.AuthenticateAsync(RequiredPasswordChange.Scheme)).Succeeded)
+                return Results.Redirect(RequiredPasswordChange.Redirect(context, destination));
+
+            return Results.Challenge(new AuthenticationProperties { RedirectUri = destination }, [IdentityConstants.ApplicationScheme]);
         }
 
         var actor = await signIn.CanSignInAsync(user) ? await admission.ResolveAsync(user, context.RequestAborted) : null;
@@ -150,7 +158,7 @@ public static class LocalUserEndpointRouteBuilderExtensions
         }
 
         var user = await signIn.UserManager.FindByIdAsync(accountId);
-        var actor = user is not null && await signIn.CanSignInAsync(user)
+        var actor = user is { PasswordChangeRequired: false } && await signIn.CanSignInAsync(user)
             ? await admission.ResolveAsync(user, context.RequestAborted)
             : null;
 

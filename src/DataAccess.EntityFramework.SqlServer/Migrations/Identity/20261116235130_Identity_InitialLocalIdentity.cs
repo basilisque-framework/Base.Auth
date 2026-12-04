@@ -23,6 +23,7 @@ public partial class Identity_InitialLocalIdentity : Migration
                 Email = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true),
                 NormalizedEmail = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true),
                 EmailConfirmed = table.Column<bool>(type: "bit", nullable: false),
+                PasswordChangeRequired = table.Column<bool>(type: "bit", nullable: false),
                 PasswordHash = table.Column<string>(type: "nvarchar(max)", nullable: true),
                 SecurityStamp = table.Column<string>(type: "nvarchar(max)", nullable: true),
                 ConcurrencyStamp = table.Column<string>(type: "nvarchar(max)", nullable: true),
