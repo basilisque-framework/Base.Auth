@@ -16,9 +16,11 @@
 
 using Basilisque.Base.Auth.Authorization;
 using Basilisque.Base.Auth.Authorization.Abstractions;
+using Basilisque.Base.Auth.Server.Configuration;
 using Basilisque.Base.Auth.Server.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
+using OpenIddict.Server;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -30,6 +32,43 @@ namespace Basilisque.Base.Auth.Server.Integration.Tests;
 [Category("Integration")]
 public sealed class ApiScopeTests
 {
+    /// <summary>Checks that discovery uses the catalog for custom scopes and preserves protocol scopes.</summary>
+    [Test]
+    [Arguments(true, "openid profile reports")]
+    [Arguments(false, "openid profile")]
+    public async Task Discovery_ShouldAdvertiseCatalogScopesAccordingToPublicationOption(bool publish, string expected)
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true, configureServices: services =>
+        {
+            services.Configure<AuthServerOptions>(options => options.PublishApiScopesInDiscovery = publish);
+            services.Configure<OpenIddictServerOptions>(options => options.Scopes.UnionWith(["profile", "stale"]));
+        });
+        await using var services = environment.CreateScope();
+        await services.ServiceProvider.GetRequiredService<IApiScopeManagement>().SaveScope(new ApiScope("reports"));
+        // Act
+        var scopes = await getDiscoveryScopes(environment);
+        // Assert
+        await Assert.That(string.Join(' ', scopes.Order(StringComparer.Ordinal))).IsEqualTo(expected);
+    }
+
+    /// <summary>Checks that repeated requests do not retain deleted catalog scopes.</summary>
+    [Test]
+    public async Task Discovery_ShouldOmitDeletedScope_WhenTheCatalogChanges()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true);
+        await using var services = environment.CreateScope();
+        var catalog = services.ServiceProvider.GetRequiredService<IApiScopeManagement>();
+        await catalog.SaveScope(new ApiScope("reports"));
+        _ = await getDiscoveryScopes(environment);
+        await catalog.DeleteScope("reports");
+        // Act
+        var scopes = await getDiscoveryScopes(environment);
+        // Assert
+        await Assert.That(scopes.Contains("reports")).IsFalse();
+    }
+
     /// <summary>Checks defaults and explicit scope requests against effective role permissions.</summary>
     [Test]
     [Arguments(null, "operations reports")]
@@ -103,6 +142,14 @@ public sealed class ApiScopeTests
         // Assert
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         await Assert.That(body.RootElement.GetProperty("error").GetString()).IsEqualTo("invalid_scope");
+    }
+
+    private static async Task<string[]> getDiscoveryScopes(ProtocolTestEnvironment environment)
+    {
+        using var response = await environment.Http.GetAsync(".well-known/openid-configuration");
+        response.EnsureSuccessStatusCode();
+        using var metadata = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return metadata.RootElement.GetProperty("scopes_supported").EnumerateArray().Select(scope => scope.GetString()!).ToArray();
     }
 
     private static async Task configureScopes(ProtocolTestEnvironment environment)

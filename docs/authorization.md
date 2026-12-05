@@ -107,6 +107,12 @@ The API scope name is case-sensitive and must be distinct under the database col
 Base.Auth reserves the OpenID Connect names `openid`, `profile`, `email`, `address`,
 `phone`, and `offline_access` for their protocol purposes.
 
+OpenID Connect discovery publishes custom names from `IApiScopeCatalog` as
+`scopes_supported`. Configured OpenID Connect protocol scopes are also advertised.
+Set `AuthServerOptions.PublishApiScopesInDiscovery` to `false` to omit custom names.
+This setting only affects discovery metadata. The token endpoint still uses the
+catalog and the caller's effective permissions.
+
 For an application with a single business scope, register a resolver using that
 scope ID. For an organization tree, implement `IPermissionScopeResolver` to resolve
 the applicable business scope IDs from server-side resource data. Return separate

@@ -32,6 +32,11 @@ public sealed class AuthServerOptions
     public string Audience { get; set; } = "";
 
     /// <summary>
+    /// Gets or sets whether to publish custom API scope names from the catalog in discovery metadata. Defaults to true.
+    /// </summary>
+    public bool PublishApiScopesInDiscovery { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets the token endpoint path relative to the application root.
     /// </summary>
     public string TokenEndpointPath { get; set; } = "/connect/token";

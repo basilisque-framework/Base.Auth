@@ -59,6 +59,9 @@ public static class ServiceCollectionExtensions
                 options.IgnoreScopePermissions();
                 options.DisableAccessTokenEncryption();
                 options.UseAspNetCore().EnableTokenEndpointPassthrough();
+                options.AddEventHandler<OpenIddictServerEvents.HandleConfigurationRequestContext>(handler => handler
+                    .UseScopedHandler<ApiScopeDiscoveryHandler>()
+                    .SetOrder(OpenIddictServerHandlers.Discovery.AttachScopes.Descriptor.Order + 500));
                 options.AddEventHandler<OpenIddictServerEvents.ProcessAuthenticationContext>(handler => handler
                     .UseScopedHandler<ClientAssertionReplayHandler>()
                     .SetOrder(int.MaxValue - 100_000));
