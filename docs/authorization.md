@@ -151,6 +151,8 @@ Scope bindings belong to the object itself. Permission rules can still be inheri
 from its ancestors. Register the target action on the object's permission type.
 Use `GetBindingsForScope` to list the directly stored object and action bindings
 before deleting a scope. The list includes overridden object defaults.
+Use `RemoveScopeBinding` to remove one listed binding. Removing the last explicit
+binding for an action restores the object defaults for that action.
 
 When issuing a token, Base.Auth checks the requested scopes against the actor's
 effective permissions. A scope is eligible if the actor can perform at least one

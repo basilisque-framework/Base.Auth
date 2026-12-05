@@ -33,7 +33,7 @@ package also support .NET Framework 4.8. The repository's .NET target is configu
 
 ## Token flow
 
-1. Provision an RSA key pair for the client. Register its client ID, public JSON Web Key Set
+1. Provision an RSA or ECDSA key pair for the client. Register its client ID, public JSON Web Key Set
    (JWKS), and optionally an application context with the server. The private key remains with the client.
 2. The client uses its configured HTTPS authority to discover the token endpoint at
    `/.well-known/openid-configuration`.
@@ -43,7 +43,8 @@ package also support .NET Framework 4.8. The repository's .NET target is configu
    validates the token's signature, issuer, audience, type, and lifetime.
 
 Client signing keys, server token credentials, and HTTPS certificates have distinct roles.
-Client registration accepts public RSA JWKs. Assertions require `jti`, `iat`, and `exp`,
+Client registration accepts public RSA JWKs (2048 bits or larger) and public EC JWKs
+on P-256, P-384, or P-521 for ECDSA. Assertions require `jti`, `iat`, and `exp`,
 have a maximum five-minute lifetime, and can be accepted once per client. The database
 enforces uniqueness across concurrent requests and server instances. A replay-store
 failure blocks token issuance.

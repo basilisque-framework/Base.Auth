@@ -129,6 +129,39 @@ internal sealed class EfApiScopeCatalog : IApiScopeCatalog, IApiScopeManagement
             .Select(binding => (binding.ObjectId, binding.ActionId)).ToArray();
     }
 
+    public Task<bool> RemoveScopeBinding(string objectId, string? actionId, string scopeName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(objectId);
+        if (actionId is not null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(actionId);
+        _ = new ApiScope(scopeName);
+
+        return _database.InTransaction(async database =>
+        {
+            var candidates = await database.ApiScopeBindings
+                .Where(binding => binding.Object.Key == objectId && binding.Scope.Name == scopeName)
+                .Select(binding => new
+                {
+                    Binding = binding,
+                    ObjectId = binding.Object.Key,
+                    ScopeName = binding.Scope.Name,
+                    ActionId = database.Actions.Where(action => action.Id == binding.ActionId).Select(action => action.Key).FirstOrDefault()
+                })
+                .Where(binding => binding.ActionId == actionId)
+                .ToArrayAsync(cancellationToken);
+
+            var bindings = candidates.Where(binding => binding.ObjectId == objectId && binding.ScopeName == scopeName &&
+                binding.ActionId == actionId).Select(binding => binding.Binding).ToArray();
+            if (bindings.Length == 0)
+                return false;
+
+            database.ApiScopeBindings.RemoveRange(bindings);
+            await database.SaveChangesAsync(cancellationToken);
+            return true;
+        }, cancellationToken);
+    }
+
     public Task SetScopes(string objectId, string? actionId, IEnumerable<string> scopeNames, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(objectId);

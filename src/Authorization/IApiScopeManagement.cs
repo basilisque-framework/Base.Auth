@@ -32,6 +32,14 @@ public interface IApiScopeManagement
     Task<IReadOnlyList<(string ObjectId, string? ActionId)>> GetBindingsForScope(string name,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Removes one directly stored scope binding, or returns false if it does not exist.</summary>
+    /// <param name="objectId">The permission object ID.</param>
+    /// <param name="actionId">The action ID, or null for the object defaults.</param>
+    /// <param name="scopeName">The API scope name to remove.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <remarks>Removing the last explicit binding for an action restores the object defaults for that action.</remarks>
+    Task<bool> RemoveScopeBinding(string objectId, string? actionId, string scopeName, CancellationToken cancellationToken = default);
+
     /// <summary>Replaces all scope bindings for an action or the default bindings of an object.</summary>
     /// <param name="objectId">The permission object ID.</param>
     /// <param name="actionId">The action ID, or null for the object defaults.</param>

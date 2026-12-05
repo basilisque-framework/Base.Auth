@@ -105,6 +105,44 @@ public sealed class ApiScopeTests
         await Assert.That(bindings.ToHashSet().SetEquals([("report", null), ("folder", "run")])).IsTrue();
     }
 
+    /// <summary>Checks that removing a binding preserves other scopes and the same scope at a different level.</summary>
+    [Test]
+    [Arguments(null, "run")]
+    [Arguments("run", null)]
+    public async Task RemoveScopeBinding_ShouldPreserveOtherBindings_WhenTheScopeIsBoundAtBothLevels(
+        string? actionId, string? otherLevel)
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true);
+        await configureScopes(environment);
+        await using var services = environment.CreateScope();
+        var management = services.ServiceProvider.GetRequiredService<IApiScopeManagement>();
+        await management.SetScopes("report", "run", ["reports", "operations"]);
+        // Act
+        var removed = await management.RemoveScopeBinding("report", actionId, "reports");
+        // Assert
+        await Assert.That(removed).IsTrue();
+        var reports = await management.GetBindingsForScope("reports");
+        var operations = await management.GetBindingsForScope("operations");
+        await Assert.That(reports.ToHashSet().SetEquals([("report", otherLevel)])).IsTrue();
+        await Assert.That(operations.ToHashSet().SetEquals([("report", null), ("report", "run")])).IsTrue();
+    }
+
+    /// <summary>Checks that removing an absent direct binding leaves the inherited scope alone.</summary>
+    [Test]
+    public async Task RemoveScopeBinding_ShouldReturnFalse_WhenTheScopeComesFromTheObjectDefault()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true);
+        await configureScopes(environment);
+        await using var services = environment.CreateScope();
+        var management = services.ServiceProvider.GetRequiredService<IApiScopeManagement>();
+        // Act
+        var removed = await management.RemoveScopeBinding("report", "run", "reports");
+        // Assert
+        await Assert.That(removed).IsFalse();
+    }
+
     /// <summary>Checks that discovery publishes the static definitions when a dynamic store is also registered.</summary>
     [Test]
     public async Task Discovery_ShouldAdvertiseFixedScopes_WhenStaticScopesAreConfigured()
