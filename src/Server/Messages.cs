@@ -31,8 +31,6 @@ internal static class Messages
 
     internal static string AmbiguousProductIdentity => get(nameof(AmbiguousProductIdentity));
 
-    internal static string AuthenticatedClientNotFound => get(nameof(AuthenticatedClientNotFound));
-
     internal static string AuthenticatedClientRegistrationNotFound => get(nameof(AuthenticatedClientRegistrationNotFound));
 
     internal static string ClientAlreadyExists => get(nameof(ClientAlreadyExists));

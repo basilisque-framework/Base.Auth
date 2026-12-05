@@ -25,6 +25,8 @@ internal static class Messages
 
     internal static string AssignedRoleNotFound => get(nameof(AssignedRoleNotFound));
 
+    internal static string ApiScopeNameConflict => get(nameof(ApiScopeNameConflict));
+
     internal static string AssignmentRequiresKnownRole => get(nameof(AssignmentRequiresKnownRole));
 
     internal static string CannotDeleteObjectWithChildren => get(nameof(CannotDeleteObjectWithChildren));
@@ -55,6 +57,10 @@ internal static class Messages
     internal static string PermissionObjectNotFound => get(nameof(PermissionObjectNotFound));
 
     internal static string RemoveRulesBeforeDetachingActions => get(nameof(RemoveRulesBeforeDetachingActions));
+
+    internal static string RemoveBindingsBeforeDeletingScope => get(nameof(RemoveBindingsBeforeDeletingScope));
+
+    internal static string RemoveBindingsBeforeDetachingActions => get(nameof(RemoveBindingsBeforeDetachingActions));
 
     internal static string RuleRequiresSupportedAction => get(nameof(RuleRequiresSupportedAction));
 

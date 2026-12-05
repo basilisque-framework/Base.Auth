@@ -25,9 +25,6 @@
   <data name="AmbiguousProductIdentity" xml:space="preserve">
     <value>The principal does not contain an unambiguous product identity.</value>
   </data>
-  <data name="AuthenticatedClientNotFound" xml:space="preserve">
-    <value>The authenticated client no longer exists.</value>
-  </data>
   <data name="AuthenticatedClientRegistrationNotFound" xml:space="preserve">
     <value>The authenticated client registration no longer exists.</value>
   </data>
@@ -53,7 +50,7 @@
     <value>The authorization code is invalid.</value>
   </data>
   <data name="InvalidAuthServerOptions" xml:space="preserve">
-    <value>Valid HTTPS issuer, audience, API scope, endpoint and lifetime are required.</value>
+    <value>Valid HTTPS issuer, audience, endpoint and lifetime are required.</value>
   </data>
   <data name="InvalidProductIdentityMetadata" xml:space="preserve">
     <value>The client has invalid product identity metadata.</value>
@@ -97,4 +94,5 @@
   <data name="SavePasswordAndContinue" xml:space="preserve"><value>Save password and continue</value></data>
   <data name="PasswordChangeRequiresPassword" xml:space="preserve"><value>This account must already have a password.</value></data>
   <data name="PasswordMustDiffer" xml:space="preserve"><value>Choose a password that differs from your current password.</value></data>
+  <data name="ApiScopeUnavailable" xml:space="preserve"><value>A requested API scope is unavailable for this grant.</value></data>
 </root>

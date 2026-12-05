@@ -15,6 +15,7 @@
 */
 
 using Basilisque.Base.Auth.Abstractions.Identity;
+using Basilisque.Base.Auth.Server.ClientAuth;
 using Basilisque.Base.Auth.Server.Configuration;
 using Basilisque.Base.Auth.Server.Identity;
 using Microsoft.AspNetCore;
@@ -59,7 +60,7 @@ public static class LocalUserEndpointRouteBuilderExtensions
 
     private static async Task<IResult> authorizeAsync(HttpContext context, SignInManager<LocalUser> signIn,
         ILocalUserAdmission admission, IOptions<AuthServerOptions> options, IOpenIddictApplicationManager applications,
-        IStringLocalizer<AuthProtocolMessages> localizer)
+        ApiScopeGrantService scopes, IStringLocalizer<AuthProtocolMessages> localizer)
     {
         var request = context.GetOpenIddictServerRequest() ?? throw new InvalidOperationException(Messages.RequestNotProcessedByMiddleware);
 
@@ -118,6 +119,11 @@ public static class LocalUserEndpointRouteBuilderExtensions
         if (actor is null)
             return protocolError(Errors.AccessDenied, localizer, AuthProtocolMessages.ProductAccessDenied);
 
+        var requested = request.GetScopes();
+        var apiGrant = await scopes.GetUserApiGrant(actor, application, requested, context.RequestAborted);
+        if (apiGrant is null)
+            return protocolError(Errors.InvalidScope, localizer, AuthProtocolMessages.ApiScopeUnavailable);
+
         var identity = new ClaimsIdentity("Base.Auth", Claims.Name, Claims.Role);
         identity.SetClaim(Claims.Subject, actor.SubjectId);
         identity.SetClaim(BaseAuthClaims.ActorKind, actor.Kind);
@@ -137,15 +143,16 @@ public static class LocalUserEndpointRouteBuilderExtensions
         });
 
         var principal = new ClaimsPrincipal(identity);
-        principal.SetScopes(request.GetScopes());
-        if (principal.HasScope(options.Value.ApiScope))
+        principal.SetScopes(requested);
+        if (apiGrant.Value)
             principal.SetResources(options.Value.Audience);
 
         return Results.SignIn(principal, authenticationScheme: ProtocolScheme);
     }
 
     internal static async Task<IResult> ExchangeCodeAsync(HttpContext context, SignInManager<LocalUser> signIn,
-        ILocalUserAdmission admission, IStringLocalizer<AuthProtocolMessages> localizer)
+        ILocalUserAdmission admission, IOpenIddictApplicationManager applications, ApiScopeGrantService scopes,
+        IStringLocalizer<AuthProtocolMessages> localizer)
     {
         var authentication = await context.AuthenticateAsync(ProtocolScheme);
         var principal = authentication.Principal;
@@ -168,6 +175,13 @@ public static class LocalUserEndpointRouteBuilderExtensions
         {
             return protocolError(Errors.InvalidGrant, localizer, AuthProtocolMessages.AccountNoLongerAuthorized);
         }
+
+        var request = context.GetOpenIddictServerRequest()!;
+        var application = await applications.FindByClientIdAsync(request.ClientId!, context.RequestAborted);
+        var apiGrant = application is null ? null :
+            await scopes.GetUserApiGrant(actor, application, principal.GetScopes(), context.RequestAborted);
+        if (apiGrant is null || (!apiGrant.Value && !principal.GetResources().IsEmpty))
+            return protocolError(Errors.InvalidGrant, localizer, AuthProtocolMessages.ApiScopeUnavailable);
 
         return Results.SignIn(principal, authenticationScheme: ProtocolScheme);
     }

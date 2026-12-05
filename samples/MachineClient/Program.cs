@@ -50,7 +50,11 @@ internal static class Program
             {
                 options.Authority = authority;
                 options.ClientId = args[1];
-                options.Scopes.Add(args.Length == 5 ? args[4] : "api");
+                if (args.Length == 5)
+                {
+                    foreach (var scope in args[4].Split([' '], StringSplitOptions.RemoveEmptyEntries))
+                        options.Scopes.Add(scope);
+                }
             }, _ => ClientSigningCredential.FromCertificate(certificate));
 
             using var provider = services.BuildServiceProvider();

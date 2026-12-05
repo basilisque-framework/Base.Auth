@@ -1,0 +1,139 @@
+/*
+   Copyright 2026 Alexander Stärk
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+*/
+
+using Basilisque.Base.Auth.Authorization;
+using Basilisque.Base.Auth.Authorization.Abstractions;
+using Basilisque.Base.Auth.Server.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text.Json;
+
+namespace Basilisque.Base.Auth.Server.Integration.Tests;
+
+/// <summary>Exercises runtime scope definitions, token issuance, and permission checks on scoped endpoints.</summary>
+[Category("Integration")]
+public sealed class ApiScopeTests
+{
+    /// <summary>Checks defaults and explicit scope requests against effective role permissions.</summary>
+    [Test]
+    [Arguments(null, "operations reports")]
+    [Arguments("reports", "reports")]
+    [Arguments("reports-admin", "reports-admin")]
+    public async Task ExchangeAsync_ShouldGrantExpectedScopes_WhenTheClientIsAuthorized(string? requested, string expected)
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true);
+        await configureScopes(environment);
+        // Act
+        using var response = await environment.ExchangeAsync(environment.CreateAssertion(), requested);
+        // Assert
+        response.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var token = new JsonWebToken(body.RootElement.GetProperty("access_token").GetString());
+        var scopes = token.GetClaim("scope").Value.Split(' ').Order(StringComparer.Ordinal);
+        await Assert.That(string.Join(' ', scopes)).IsEqualTo(expected);
+    }
+
+    /// <summary>Checks that default scopes with no effective permission and invalid explicit requests are rejected.</summary>
+    [Test]
+    [Arguments("reports billing")]
+    [Arguments("reports unknown")]
+    [Arguments("openid")]
+    public async Task ExchangeAsync_ShouldRejectTheEntireRequest_WhenOneScopeIsUnavailable(string requested)
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true);
+        await configureScopes(environment);
+        // Act
+        using var response = await environment.ExchangeAsync(environment.CreateAssertion(), requested);
+        // Assert
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        await Assert.That(body.RootElement.GetProperty("error").GetString()).IsEqualTo("invalid_scope");
+    }
+
+    /// <summary>Checks that an action's explicit binding replaces the object-wide default.</summary>
+    [Test]
+    [Arguments("reports", "run", HttpStatusCode.NoContent)]
+    [Arguments("reports", "manage", HttpStatusCode.Forbidden)]
+    [Arguments("reports-admin", "manage", HttpStatusCode.NoContent)]
+    [Arguments("reports", "archive", HttpStatusCode.Forbidden)]
+    public async Task HasRequiredApiScope_ShouldUseTheActionBinding_WhenTheObjectAlsoHasDefaults(
+        string requested, string action, HttpStatusCode expected)
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true);
+        await configureScopes(environment);
+        using var token = await environment.ExchangeAsync(environment.CreateAssertion(), requested);
+        token.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await token.Content.ReadAsStringAsync());
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/reports/" + action);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", body.RootElement.GetProperty("access_token").GetString());
+        // Act
+        using var response = await environment.Http.SendAsync(request);
+        // Assert
+        await Assert.That(response.StatusCode).IsEqualTo(expected);
+    }
+
+    /// <summary>Checks that machine clients cannot fall back to an unscoped token when scope policy is in use.</summary>
+    [Test]
+    public async Task ExchangeAsync_ShouldRejectUnspecifiedScope_WhenNoAuthorizedDefaultExists()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true);
+        await using var services = environment.CreateScope();
+        await services.ServiceProvider.GetRequiredService<IApiScopeManagement>().SaveScope(new ApiScope("reports", isDefault: true));
+        // Act
+        using var response = await environment.ExchangeAsync(environment.CreateAssertion());
+        // Assert
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        await Assert.That(body.RootElement.GetProperty("error").GetString()).IsEqualTo("invalid_scope");
+    }
+
+    private static async Task configureScopes(ProtocolTestEnvironment environment)
+    {
+        await using var services = environment.CreateScope();
+        var provider = services.ServiceProvider;
+        var scopes = provider.GetRequiredService<IApiScopeManagement>();
+        var permissions = provider.GetRequiredService<IPermissionManagement>();
+        var actors = provider.GetRequiredService<IServiceActorFactory>();
+        var actor = (await actors.CreateAsync(ProtocolTestEnvironment.ClientId)).GetBaseAuthActor();
+
+        await scopes.SaveScope(new ApiScope("reports", isDefault: true));
+        await scopes.SaveScope(new ApiScope("operations", isDefault: true));
+        await scopes.SaveScope(new ApiScope("billing", isDefault: true));
+        await scopes.SaveScope(new ApiScope("reports-admin"));
+        await permissions.CreateObjectType(new PermissionObjectType("report-type", ["run", "manage", "archive"]));
+        await permissions.CreateObject(new PermissionObject("folder", "report-type"));
+        await permissions.CreateObject(new PermissionObject("report", "report-type", "folder"));
+        await scopes.SetScopes("report", null, ["reports", "operations"]);
+        await scopes.SetScopes("report", "manage", ["reports-admin"]);
+        await scopes.SetScopes("report", "archive", ["billing"]);
+
+        await permissions.SaveRole(new PermissionRole("operator", [
+            new RolePermissionRule("folder", "run", PermissionEffect.Allow),
+            new RolePermissionRule("report", "manage", PermissionEffect.Allow),
+            new RolePermissionRule("report", "archive", PermissionEffect.Allow)
+        ]));
+        await permissions.SaveRole(new PermissionRole("restriction", [
+            new RolePermissionRule("folder", "archive", PermissionEffect.Deny)
+        ]));
+        await permissions.AssignRole(new RoleAssignment("operator", actor.Kind, actor.SubjectId, ProtocolTestEnvironment.ApplicationScope));
+        await permissions.AssignRole(new RoleAssignment("restriction", actor.Kind, actor.SubjectId, ProtocolTestEnvironment.ApplicationScope));
+    }
+}

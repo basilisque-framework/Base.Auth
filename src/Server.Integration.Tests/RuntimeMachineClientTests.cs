@@ -107,7 +107,6 @@ public sealed class RuntimeMachineClientTests
         {
             options.Authority = ProtocolTestEnvironment.Issuer;
             options.ClientId = ProtocolTestEnvironment.ClientId;
-            options.Scopes.Add("api");
         }, () =>
         {
             using var credential = ClientSigningCredential.FromRsa(environment.ClientKey, "client-key");
@@ -138,7 +137,6 @@ public sealed class RuntimeMachineClientTests
         {
             options.Authority = ProtocolTestEnvironment.Issuer;
             options.ClientId = clientId;
-            options.Scopes.Add("api");
         }, () => ClientSigningCredential.FromRsa(key, "client-key"));
 
     private sealed class CredentialOwnership : IDisposable

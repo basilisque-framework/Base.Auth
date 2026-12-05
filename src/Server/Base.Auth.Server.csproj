@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Abstractions\Base.Auth.Abstractions.csproj" />
+    <ProjectReference Include="..\Authorization.Abstractions\Base.Auth.Authorization.Abstractions.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -26,6 +26,9 @@ public sealed class AuthProtocolMessages
     /// <summary>The account no longer qualifies for authorization.</summary>
     public const string AccountNoLongerAuthorized = nameof(AccountNoLongerAuthorized);
 
+    /// <summary>A requested API scope is not available for this grant.</summary>
+    public const string ApiScopeUnavailable = nameof(ApiScopeUnavailable);
+
     /// <summary>The client assertion could not be accepted.</summary>
     public const string ClientAssertionInvalidOrReplayed = nameof(ClientAssertionInvalidOrReplayed);
 
@@ -67,7 +70,7 @@ public sealed class AuthProtocolMessages
 
     internal static IReadOnlyList<string> Keys { get; } =
     [
-        AccountNoLongerAuthorized, ClientAssertionInvalidOrReplayed, ClientNotProvisionedForFirstPartySignIn,
+        AccountNoLongerAuthorized, ApiScopeUnavailable, ClientAssertionInvalidOrReplayed, ClientNotProvisionedForFirstPartySignIn,
         InteractiveConsentUnavailable, InvalidAuthorizationCode, ProductAccessDenied, SignInRequired,
         PasswordChangeTitle, PasswordChangeHelp, PasswordChangeInvalidInput, CurrentPassword, NewPassword,
         ConfirmNewPassword, SavePasswordAndContinue

@@ -15,6 +15,8 @@
 */
 
 using Basilisque.Base.Auth.Client;
+using Basilisque.Base.Auth.Authorization.Abstractions;
+using Basilisque.Base.Auth.Authorization.EntityFramework;
 using Basilisque.Base.Auth.Client.Credentials;
 using Basilisque.Base.Auth.DataAccess.EntityFramework.Relational;
 using Basilisque.Base.Auth.DataAccess.EntityFramework.Relational.Model;
@@ -47,6 +49,7 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
     internal const string ClientId = "demo-client";
     internal const string ContextId = "installation-one";
     internal const string Audience = "product-api";
+    internal const string ApplicationScope = "~";
     internal static readonly Uri Issuer = new("https://auth.example/");
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "base-auth-tests-" + Guid.NewGuid().ToString("N"));
     private readonly RSA _serverKey = RSA.Create(2048);
@@ -55,12 +58,12 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
     internal HttpClient Http = null!;
 
     internal static async Task<ProtocolTestEnvironment> CreateAsync(bool localUsers = false, string? machineContextId = ContextId,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null, bool apiScopes = false)
     {
         var environment = new ProtocolTestEnvironment();
         try
         {
-            await environment.initializeAsync(localUsers, machineContextId, configureServices);
+            await environment.initializeAsync(localUsers, machineContextId, configureServices, apiScopes);
             return environment;
         }
         catch
@@ -70,7 +73,7 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
         }
     }
 
-    private async Task initializeAsync(bool localUsers, string? machineContextId, Action<IServiceCollection>? configureServices)
+    private async Task initializeAsync(bool localUsers, string? machineContextId, Action<IServiceCollection>? configureServices, bool apiScopes)
     {
         Directory.CreateDirectory(_directory);
         var builder = WebApplication.CreateBuilder();
@@ -90,6 +93,11 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
         },
             options => options.AddSigningKey(new RsaSecurityKey(_serverKey) { KeyId = "server-key" }).AddEphemeralEncryptionKey());
         builder.Services.AddBaseAuthLocalApi(Audience);
+        if (apiScopes)
+        {
+            builder.Services.AddBaseAuthRelationalAuthorization();
+            builder.Services.AddSingleton<IPermissionScopeResolver>(new ApplicationPermissionScopeResolver(ApplicationScope));
+        }
         if (localUsers)
         {
             builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
@@ -102,6 +110,8 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
             await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Database.MigrateAsync();
             if (localUsers)
                 await scope.ServiceProvider.GetRequiredService<LocalIdentityDbContext>().Database.MigrateAsync();
+            if (apiScopes)
+                await scope.ServiceProvider.GetRequiredService<PermissionDbContext>().Database.MigrateAsync();
             await scope.ServiceProvider.GetRequiredService<IMachineClientRegistry>().RegisterAsync(ClientId, machineContextId, PublicKeys(ClientKey));
         }
         _application.UseRequestLocalization(new RequestLocalizationOptions()
@@ -111,6 +121,18 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
         _application.MapBaseAuthTokenEndpoint();
         _application.MapGet("/api/ping", (HttpContext context) => Results.Ok(context.User.GetBaseAuthActor()))
             .RequireAuthorization(BaseAuthPolicies.Service);
+        if (apiScopes)
+        {
+            _application.MapGet("/api/reports/{action}", async (string action, HttpContext context,
+                IApiScopeCatalog catalog, IPermissionEvaluator evaluator) =>
+            {
+                if (!await context.User.HasRequiredApiScope(catalog, "report", action, context.RequestAborted))
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+                var check = new PermissionCheck("report", action, [ApplicationScope]);
+                return await evaluator.IsAllowed(context.User.GetBaseAuthActor(), check, context.RequestAborted)
+                    ? Results.NoContent() : Results.StatusCode(StatusCodes.Status403Forbidden);
+            }).RequireAuthorization(BaseAuthPolicies.Service);
+        }
         if (localUsers)
         {
             _application.MapBaseAuthLocalUserAuthorization();
@@ -146,7 +168,6 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
             options.Authority = Issuer;
             options.ClientId = clientId;
             options.CacheAccessTokens = cacheAccessTokens;
-            options.Scopes.Add("api");
         }, _ => createCredential());
         return services.BuildServiceProvider();
     }
@@ -213,14 +234,19 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
         });
     }
 
-    internal Task<HttpResponseMessage> ExchangeAsync(string assertion) => Http.PostAsync("connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+    internal Task<HttpResponseMessage> ExchangeAsync(string assertion, string? scope = null)
     {
-        ["grant_type"] = "client_credentials",
-        ["client_id"] = ClientId,
-        ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-        ["client_assertion"] = assertion,
-        ["scope"] = "api"
-    }));
+        var fields = new Dictionary<string, string>
+        {
+            ["grant_type"] = "client_credentials",
+            ["client_id"] = ClientId,
+            ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            ["client_assertion"] = assertion
+        };
+        if (scope is not null)
+            fields.Add("scope", scope);
+        return Http.PostAsync("connect/token", new FormUrlEncodedContent(fields));
+    }
 
     internal async Task DisableAsync()
     {

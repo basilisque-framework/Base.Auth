@@ -49,10 +49,14 @@ public static class ServiceCollectionExtensions
             services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AuthServerOptions>, AuthServerOptionsValidator>());
             services.TryAddScoped<IMachineClientRegistry, MachineClientRegistry>();
             services.TryAddScoped<IServiceActorFactory, RegisteredServiceActorFactory>();
+            services.TryAddScoped<ApiScopeGrantService>();
             services.TryAddSingleton<IStringLocalizer<AuthProtocolMessages>, AuthProtocolMessageLocalizer>();
             services.AddOpenIddict().AddServer(options =>
             {
                 options.AllowClientCredentialsFlow();
+                // Custom scopes are resolved at request time. Base.Auth checks scope grants for both supported flows.
+                options.DisableScopeValidation();
+                options.IgnoreScopePermissions();
                 options.DisableAccessTokenEncryption();
                 options.UseAspNetCore().EnableTokenEndpointPassthrough();
                 options.AddEventHandler<OpenIddictServerEvents.ProcessAuthenticationContext>(handler => handler
@@ -64,7 +68,6 @@ public static class ServiceCollectionExtensions
             {
                 protocol.Issuer = settings.Value.Issuer;
                 protocol.TokenEndpointUris.Add(new Uri(settings.Value.TokenEndpointPath.TrimStart('/'), UriKind.Relative));
-                protocol.Scopes.Add(settings.Value.ApiScope);
                 protocol.AccessTokenLifetime = settings.Value.AccessTokenLifetime;
             });
             return services;

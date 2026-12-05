@@ -14,8 +14,6 @@
    limitations under the License.
 */
 
-using Basilisque.Base.Auth.Server.Configuration;
-using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using System.Security.Cryptography;
@@ -30,15 +28,13 @@ internal sealed class MachineClientRegistry : IMachineClientRegistry
     internal const string SubjectProperty = "base_auth.subject";
     internal const string ContextProperty = "base_auth.context";
     private readonly IOpenIddictApplicationManager _applications;
-    private readonly IOptions<AuthServerOptions> _options;
 
     /// <summary>
-    /// Creates the registry using the application manager and auth server settings.
+    /// Creates the registry using the application manager.
     /// </summary>
-    public MachineClientRegistry(IOpenIddictApplicationManager applications, IOptions<AuthServerOptions> options)
+    public MachineClientRegistry(IOpenIddictApplicationManager applications)
     {
         _applications = applications;
-        _options = options;
     }
 
     public async ValueTask RegisterAsync(string clientId, string? contextId, JsonWebKeySet publicKeys, CancellationToken cancellationToken = default)
@@ -59,8 +55,7 @@ internal sealed class MachineClientRegistry : IMachineClientRegistry
         };
         descriptor.Permissions.UnionWith([
             Permissions.Endpoints.Token,
-            Permissions.GrantTypes.ClientCredentials,
-            Permissions.Prefixes.Scope + _options.Value.ApiScope
+            Permissions.GrantTypes.ClientCredentials
         ]);
         descriptor.Properties[SubjectProperty] = JsonSerializer.SerializeToElement(Guid.NewGuid().ToString("D"), MachineClientJsonContext.Default.String);
         if (contextId is not null)

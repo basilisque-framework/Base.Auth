@@ -25,9 +25,6 @@
   <data name="AmbiguousProductIdentity" xml:space="preserve">
     <value>Die Identität enthält keine eindeutige Produktidentität.</value>
   </data>
-  <data name="AuthenticatedClientNotFound" xml:space="preserve">
-    <value>Der authentifizierte Client existiert nicht mehr.</value>
-  </data>
   <data name="AuthenticatedClientRegistrationNotFound" xml:space="preserve">
     <value>Die Registrierung des authentifizierten Clients existiert nicht mehr.</value>
   </data>
@@ -53,7 +50,7 @@
     <value>Der Autorisierungscode ist ungültig.</value>
   </data>
   <data name="InvalidAuthServerOptions" xml:space="preserve">
-    <value>Ein gültiger HTTPS-Aussteller, eine Zielgruppe, ein API-Scope, ein Endpunkt und eine Gültigkeitsdauer sind erforderlich.</value>
+    <value>Ein gültiger HTTPS-Aussteller, eine Zielgruppe, ein Endpunkt und eine Gültigkeitsdauer sind erforderlich.</value>
   </data>
   <data name="InvalidProductIdentityMetadata" xml:space="preserve">
     <value>Die Metadaten zur Produktidentität des Clients sind ungültig.</value>
@@ -97,4 +94,5 @@
   <data name="SavePasswordAndContinue" xml:space="preserve"><value>Passwort speichern und weiter</value></data>
   <data name="PasswordChangeRequiresPassword" xml:space="preserve"><value>Für dieses Konto muss bereits ein Passwort eingerichtet sein.</value></data>
   <data name="PasswordMustDiffer" xml:space="preserve"><value>Wählen Sie ein Passwort, das sich von Ihrem aktuellen Passwort unterscheidet.</value></data>
+  <data name="ApiScopeUnavailable" xml:space="preserve"><value>Ein angeforderter API-Scope ist für diese Autorisierung nicht verfügbar.</value></data>
 </root>

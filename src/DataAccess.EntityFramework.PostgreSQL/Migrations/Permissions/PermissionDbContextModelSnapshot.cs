@@ -17,7 +17,7 @@ namespace Basilisque.Base.Auth.DataAccess.EntityFramework.PostgreSQL.Migrations.
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -50,6 +50,54 @@ namespace Basilisque.Base.Auth.DataAccess.EntityFramework.PostgreSQL.Migrations.
                         .IsUnique();
 
                     b.ToTable("Auth_PermissionActions", (string)null);
+                });
+
+            modelBuilder.Entity("Basilisque.Base.Auth.Authorization.EntityFramework.StoredApiScope", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Auth_PermissionApiScopes", (string)null);
+                });
+
+            modelBuilder.Entity("Basilisque.Base.Auth.Authorization.EntityFramework.StoredApiScopeBinding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ObjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActionId");
+
+                    b.HasIndex("ScopeId");
+
+                    b.HasIndex("ObjectId", "ActionId");
+
+                    b.ToTable("Auth_PermissionApiScopeBindings", (string)null);
                 });
 
             modelBuilder.Entity("Basilisque.Base.Auth.Authorization.EntityFramework.StoredAssignment", b =>
@@ -276,6 +324,30 @@ namespace Basilisque.Base.Auth.DataAccess.EntityFramework.PostgreSQL.Migrations.
                     b.ToTable("Auth_PermissionTypeActions");
                 });
 
+            modelBuilder.Entity("Basilisque.Base.Auth.Authorization.EntityFramework.StoredApiScopeBinding", b =>
+                {
+                    b.HasOne("Basilisque.Base.Auth.Authorization.EntityFramework.StoredAction", null)
+                        .WithMany()
+                        .HasForeignKey("ActionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Basilisque.Base.Auth.Authorization.EntityFramework.StoredObject", "Object")
+                        .WithMany("ApiScopeBindings")
+                        .HasForeignKey("ObjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Basilisque.Base.Auth.Authorization.EntityFramework.StoredApiScope", "Scope")
+                        .WithMany()
+                        .HasForeignKey("ScopeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Object");
+
+                    b.Navigation("Scope");
+                });
+
             modelBuilder.Entity("Basilisque.Base.Auth.Authorization.EntityFramework.StoredAssignment", b =>
                 {
                     b.HasOne("Basilisque.Base.Auth.Authorization.EntityFramework.StoredRole", "Role")
@@ -343,6 +415,11 @@ namespace Basilisque.Base.Auth.DataAccess.EntityFramework.PostgreSQL.Migrations.
                         .HasForeignKey("StoredObjectTypeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Basilisque.Base.Auth.Authorization.EntityFramework.StoredObject", b =>
+                {
+                    b.Navigation("ApiScopeBindings");
                 });
 
             modelBuilder.Entity("Basilisque.Base.Auth.Authorization.EntityFramework.StoredRole", b =>

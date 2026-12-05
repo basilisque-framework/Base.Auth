@@ -37,6 +37,8 @@ public sealed class PermissionDbContext : BaseDbContext<PermissionDbContext>
     internal DbSet<StoredRole> Roles => Set<StoredRole>();
     internal DbSet<StoredRule> Rules => Set<StoredRule>();
     internal DbSet<StoredAssignment> Assignments => Set<StoredAssignment>();
+    internal DbSet<StoredApiScope> ApiScopes => Set<StoredApiScope>();
+    internal DbSet<StoredApiScopeBinding> ApiScopeBindings => Set<StoredApiScopeBinding>();
 
     /// <summary>
     /// Creates a context using the configured Basilisque database provider.
@@ -90,6 +92,18 @@ public sealed class PermissionDbContext : BaseDbContext<PermissionDbContext>
         assignments.Property(assignment => assignment.ScopeId).HasMaxLength(MaxStringKeyLength);
         assignments.HasIndex(assignment => new { assignment.ActorKind, assignment.SubjectId, assignment.ScopeId });
         assignments.HasOne(assignment => assignment.Role).WithMany().HasForeignKey(assignment => assignment.RoleId);
+
+        var scopes = modelBuilder.Entity<StoredApiScope>().ToTable("PermissionApiScopes");
+        scopes.Property(scope => scope.Id).ValueGeneratedNever();
+        scopes.Property(scope => scope.Name).IsRequired().HasMaxLength(MaxStringKeyLength);
+        scopes.HasIndex(scope => scope.Name).IsUnique();
+
+        var bindings = modelBuilder.Entity<StoredApiScopeBinding>().ToTable("PermissionApiScopeBindings");
+        bindings.Property(binding => binding.Id).ValueGeneratedNever();
+        bindings.HasIndex(binding => new { binding.ObjectId, binding.ActionId });
+        bindings.HasOne(binding => binding.Object).WithMany(item => item.ApiScopeBindings).HasForeignKey(binding => binding.ObjectId);
+        bindings.HasOne<StoredAction>().WithMany().HasForeignKey(binding => binding.ActionId).OnDelete(DeleteBehavior.Restrict);
+        bindings.HasOne(binding => binding.Scope).WithMany().HasForeignKey(binding => binding.ScopeId).OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void configureCatalogEntry<TEntity>(EntityTypeBuilder<TEntity> entity) where TEntity : class, IStoredCatalogEntry

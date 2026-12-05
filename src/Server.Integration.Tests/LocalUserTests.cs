@@ -14,6 +14,10 @@
    limitations under the License.
 */
 
+using Basilisque.Base.Auth.Abstractions.Identity;
+using Basilisque.Base.Auth.Authorization;
+using Basilisque.Base.Auth.Authorization.Abstractions;
+using Basilisque.Base.Auth.Server.ClientAuth;
 using Basilisque.Base.Auth.Server.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
@@ -85,6 +89,83 @@ public sealed class LocalUserTests
 
         // Assert
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+    }
+
+    /// <summary>Checks that an explicit scope must be allowed for the OAuth client and for the user.</summary>
+    [Test]
+    [Arguments(true, true, true)]
+    [Arguments(true, false, false)]
+    [Arguments(false, true, false)]
+    public async Task Authorize_ShouldGrantApiScope_WhenBothTheUserAndClientAreAuthorized(
+        bool userAllowed, bool clientAllowed, bool expected)
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true, apiScopes: true);
+        var userId = await provisionAsync(environment, apiScope: clientAllowed ? "reports" : null);
+        await configureReportScope(environment, userAllowed ? userId : null);
+        using var request = new HttpRequestMessage(HttpMethod.Get, authorizationUrl("openid reports"));
+        request.Headers.Add("Cookie", await signInAsync(environment));
+        // Act
+        using var response = await environment.Http.SendAsync(request);
+        // Assert
+        var result = QueryHelpers.ParseQuery(response.Headers.Location?.Query);
+        await Assert.That(result.ContainsKey("code")).IsEqualTo(expected);
+        await Assert.That(result.TryGetValue("error", out var error) ? error.ToString() : null)
+            .IsEqualTo(expected ? null : Errors.InvalidScope);
+    }
+
+    /// <summary>Checks that OpenID Connect login does not implicitly grant a configured API default.</summary>
+    [Test]
+    public async Task ExchangeCodeAsync_ShouldOmitApiAudience_WhenOnlyOpenIdIsRequested()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true, apiScopes: true);
+        var userId = await provisionAsync(environment, apiScope: "reports");
+        await configureReportScope(environment, userId);
+        var code = await authorizeAsync(environment);
+        // Act
+        using var response = await exchangeAsync(environment, code, Verifier);
+        // Assert
+        response.EnsureSuccessStatusCode();
+        using var tokens = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var jwt = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(tokens.RootElement.GetProperty("access_token").GetString());
+        await Assert.That(jwt.Audiences.Contains(ProtocolTestEnvironment.Audience)).IsFalse();
+    }
+
+    /// <summary>Checks that a granted custom scope reaches the API access token.</summary>
+    [Test]
+    public async Task ExchangeCodeAsync_ShouldIssueScopedApiToken_ForAnAuthorizedUserAndClient()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true, apiScopes: true);
+        var userId = await provisionAsync(environment, apiScope: "reports");
+        await configureReportScope(environment, userId);
+        var code = await authorizeAsync(environment, "openid reports");
+        // Act
+        using var response = await exchangeAsync(environment, code, Verifier);
+        // Assert
+        response.EnsureSuccessStatusCode();
+        using var tokens = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var jwt = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(tokens.RootElement.GetProperty("access_token").GetString());
+        await Assert.That(jwt.Audiences.Contains(ProtocolTestEnvironment.Audience) && jwt.GetClaim("scope").Value.Split(' ').Contains("reports")).IsTrue();
+    }
+
+    /// <summary>Checks that an outstanding code cannot authorize a scope after the role has been revoked.</summary>
+    [Test]
+    public async Task ExchangeCodeAsync_ShouldRejectCode_WhenTheUserLosesTheRequestedApiScope()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true, apiScopes: true);
+        var userId = await provisionAsync(environment, apiScope: "reports");
+        await configureReportScope(environment, userId);
+        var code = await authorizeAsync(environment, "openid reports");
+        await using var services = environment.CreateScope();
+        await services.ServiceProvider.GetRequiredService<IPermissionManagement>().DeleteRole("reader");
+        // Act
+        using var response = await exchangeAsync(environment, code, Verifier);
+        // Assert
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        await Assert.That(body.RootElement.GetProperty("error").GetString()).IsEqualTo(Errors.InvalidGrant);
     }
 
     /// <summary>Checks that a browser login cannot bypass the code verifier.</summary>
@@ -258,7 +339,7 @@ public sealed class LocalUserTests
                 ["client_id"] = ClientId,
                 ["redirect_uri"] = Redirect,
                 ["response_type"] = "code",
-                ["scope"] = "openid api",
+                ["scope"] = "openid",
                 ["code_challenge"] = WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(Verifier))),
                 ["code_challenge_method"] = "S256",
                 ["prompt"] = "none"
@@ -274,7 +355,8 @@ public sealed class LocalUserTests
         await Assert.That(parameters["error_description"].ToString()).IsEqualTo(expected);
     }
 
-    private static async Task<string> provisionAsync(ProtocolTestEnvironment environment, string? contextId = ProtocolTestEnvironment.ContextId)
+    private static async Task<string> provisionAsync(ProtocolTestEnvironment environment,
+        string? contextId = ProtocolTestEnvironment.ContextId, string? apiScope = null)
     {
         await using var scope = environment.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<LocalUser>>();
@@ -288,9 +370,28 @@ public sealed class LocalUserTests
         };
         descriptor.RedirectUris.Add(new Uri(Redirect));
         descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token,
-            Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "api"]);
+            Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code,
+            BaseAuthClientPermissions.UnscopedApiAccess]);
+        if (apiScope is not null)
+            descriptor.Permissions.Add(Permissions.Prefixes.Scope + apiScope);
         await scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>().CreateAsync(descriptor);
         return user.Id.ToString("D");
+    }
+
+    private static async Task configureReportScope(ProtocolTestEnvironment environment, string? userId)
+    {
+        await using var services = environment.CreateScope();
+        var scopes = services.ServiceProvider.GetRequiredService<IApiScopeManagement>();
+        var permissions = services.ServiceProvider.GetRequiredService<IPermissionManagement>();
+        await scopes.SaveScope(new ApiScope("reports", isDefault: true));
+        await permissions.CreateObjectType(new PermissionObjectType("report-type", ["read"]));
+        await permissions.CreateObject(new PermissionObject("report", "report-type"));
+        await scopes.SetScopes("report", "read", ["reports"]);
+        if (userId is not null)
+        {
+            await permissions.SaveRole(new PermissionRole("reader", [new RolePermissionRule("report", "read", PermissionEffect.Allow)]));
+            await permissions.AssignRole(new RoleAssignment("reader", BaseAuthClaims.User, userId, ProtocolTestEnvironment.ApplicationScope));
+        }
     }
 
     private static async Task requireChangeAsync(ProtocolTestEnvironment environment, string userId)
@@ -309,7 +410,7 @@ public sealed class LocalUserTests
         return await environment.Http.SendAsync(request);
     }
 
-    private static string authorizationUrl()
+    private static string authorizationUrl(string scopes = "openid")
     {
         var challenge = WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(Verifier)));
         return QueryHelpers.AddQueryString("/connect/authorize", new Dictionary<string, string?>
@@ -317,7 +418,7 @@ public sealed class LocalUserTests
             ["client_id"] = ClientId,
             ["redirect_uri"] = Redirect,
             ["response_type"] = "code",
-            ["scope"] = "openid api",
+            ["scope"] = scopes,
             ["code_challenge"] = challenge,
             ["code_challenge_method"] = "S256",
             ["state"] = "test-state",
@@ -325,9 +426,9 @@ public sealed class LocalUserTests
         });
     }
 
-    private static async Task<string> authorizeAsync(ProtocolTestEnvironment environment)
+    private static async Task<string> authorizeAsync(ProtocolTestEnvironment environment, string scopes = "openid")
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, authorizationUrl());
+        using var request = new HttpRequestMessage(HttpMethod.Get, authorizationUrl(scopes));
         request.Headers.Add("Cookie", await signInAsync(environment));
         using var response = await environment.Http.SendAsync(request);
         var location = response.Headers.Location ?? throw new InvalidOperationException(await response.Content.ReadAsStringAsync());

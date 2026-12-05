@@ -48,9 +48,11 @@ have a maximum five-minute lifetime, and can be accepted once per client. The da
 enforces uniqueness across concurrent requests and server instances. A replay-store
 failure blocks token issuance.
 
-The default API scope is `api` and the default access token lifetime is five minutes.
-The scope controls admission to the API. Application code enforces any resource-specific
-permissions. Access tokens are signed, readable JWTs. Keep secrets out of their claims.
+The default access token lifetime is five minutes. A product without custom API scopes
+issues audience-restricted access tokens without a scope parameter in the request.
+Products can opt in to [API scopes](authorization.md#optional-api-scopes) to restrict
+tokens to modules or actions. Application code enforces resource-specific permissions.
+Access tokens are signed, readable JWTs. Keep secrets out of their claims.
 
 ## Integrate a .NET client
 
@@ -59,14 +61,15 @@ services.AddBaseAuthClient("sync", options =>
 {
     options.Authority = new Uri("https://service.example/");
     options.ClientId = "demo-client";
-    options.Scopes.Add("api");
 }, provider => LoadSigningCredential(provider));
 
 var token = await tokenProvider.GetAccessTokenAsync("sync", cancellationToken);
 ```
 
 Implement `LoadSigningCredential` in the host and inject `IAccessTokenProvider` into the
-service that calls the API. The credential factory can supply:
+service that calls the API. For a scoped API, add one `options.Scopes.Add("reports")`
+call per requested scope. To cache different token scope sets, configure separate local
+names with the same server-side client ID and credentials. The credential factory can supply:
 
 - A loaded RSA private key via `ClientSigningCredential.FromRsa(...)`.
 - An ECDSA signing key via `ClientSigningCredential.FromEcdsa(...)`. P-256, P-384,
@@ -108,7 +111,6 @@ registry.RegisterOrUpdate("partner", options =>
 {
     options.Authority = new Uri("https://issuer.example/");
     options.ClientId = "sync-client";
-    options.Scopes.Add("api");
 }, () => LoadPartnerCredential());
 
 var token = await tokenProvider.GetAccessTokenAsync("partner", cancellationToken);
@@ -184,7 +186,7 @@ register OpenIddict Core and a durable, atomic replay store in place of
 
 A separate API can call `AddBaseAuthRemoteApi(authority, audience)` to discover the
 Base.Auth issuer and its public keys over HTTPS. The service policy also expects the
-Base.Auth claim contract and scope.
+Base.Auth claim contract and any required API scopes.
 
 ## Configure persistence
 

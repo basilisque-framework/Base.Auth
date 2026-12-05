@@ -73,4 +73,7 @@
   <data name="StringKeyTooLong" xml:space="preserve">
     <value>Zeichenfolgeschlüssel dürfen höchstens {0} Zeichen lang sein.</value>
   </data>
+  <data name="ApiScopeNameConflict" xml:space="preserve"><value>Der Name des API-Scopes steht im Konflikt mit einem vorhandenen Namen in der Datenbank.</value></data>
+  <data name="RemoveBindingsBeforeDeletingScope" xml:space="preserve"><value>Entfernen Sie die Zuordnungen des API-Scopes, bevor Sie ihn löschen.</value></data>
+  <data name="RemoveBindingsBeforeDetachingActions" xml:space="preserve"><value>Entfernen Sie die API-Scope-Zuordnungen, bevor Sie die Aktionen entfernen.</value></data>
 </root>

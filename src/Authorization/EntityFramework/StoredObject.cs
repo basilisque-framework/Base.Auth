@@ -27,6 +27,7 @@ internal sealed class StoredObject : IStoredCatalogEntry
     public Guid? ParentId { get; set; }
     public StoredObjectType Type { get; init; } = null!;
     public StoredObject? Parent { get; init; }
+    public List<StoredApiScopeBinding> ApiScopeBindings { get; } = [];
 
     public PermissionObject ToModel() => new(Key, Type.Key, Parent?.Key, DisplayName, SourceKey, Hidden);
 }

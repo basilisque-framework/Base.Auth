@@ -87,10 +87,18 @@ Pass `--context demo-installation` to `--create-user` to assign an application c
 
 Configure your OIDC client as a public client with authority `https://localhost:7443/`,
 client ID `desktop-demo`, the registered redirect URI, response type `code`, S256 PKCE,
-and scopes `openid api`. The client opens the system browser and handles the callback
+and scope `openid`. The sample registration grants `BaseAuthClientPermissions.UnscopedApiAccess`
+so the server can issue an access token for the API without custom API scopes.
+The client opens the system browser and handles the callback
 at the registered redirect URI. Use the resulting access token to call
 `https://localhost:7443/api/me`. The M2M sample client uses its separate client registration
 and calls `/api/ping`.
+
+For a product with custom API scopes, register the scopes that each browser client
+may request through OpenIddict scope permissions. A request such as
+`scope=openid reports` also requires the user to have an effective permission
+bound to `reports`. Requesting only `openid` in this mode keeps the login separate from
+product API access. See [API scopes](authorization.md#optional-api-scopes).
 
 The Identity account UI is under `/Identity/Account`. Users can change their password
 and enroll an authenticator from the account management pages. Configure an Identity

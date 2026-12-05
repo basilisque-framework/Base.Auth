@@ -54,8 +54,8 @@ project supplies the generated design-time factory.
 Use `CreateObjectType` to register the actions available on objects of that type.
 Use `SetObjectTypeActions` to replace that list when the application catalog
 changes. The operation preserves action metadata and leaves actions available to
-other types. Remove any explicit rules for the affected objects before detaching
-an action they use.
+other types. Remove explicit rules and API scope bindings for the affected objects
+before detaching an action they use.
 Use `CreateObject` from application code when a business resource becomes available
 for authorization. Allocate a new key for each new resource.
 `MoveObject` changes inherited rules. `DeleteObject` removes
@@ -98,6 +98,58 @@ matches, and whether the rule was inherited from an ancestor. The EF diagnostics
 come from the registered evaluator when it implements `IPermissionDiagnostics`.
 Applications can also register a separate matching diagnostic implementation.
 Resolving diagnostics requires one of these two implementations.
+
+## Optional API scopes
+
+The EF store registers `IApiScopeCatalog` and `IApiScopeManagement`.
+A product can create scopes and bindings at runtime from trusted application code.
+The API scope name is case-sensitive and must be distinct under the database collation.
+Base.Auth reserves the OpenID Connect names `openid`, `profile`, `email`, `address`,
+`phone`, and `offline_access` for their protocol purposes.
+
+For an application with a single business scope, register a resolver using that
+scope ID. For an organization tree, implement `IPermissionScopeResolver` to resolve
+the applicable business scope IDs from server-side resource data. Return separate
+checks for distinct resource contexts and include the applicable ancestors in each
+check.
+
+```csharp
+using Basilisque.Base.Auth.Authorization.Abstractions;
+
+builder.Services.AddSingleton<IPermissionScopeResolver>(
+    new ApplicationPermissionScopeResolver("~"));
+
+// From trusted application code, after creating the permission object:
+await apiScopes.SaveScope(new ApiScope("reports", isDefault: true), cancellationToken);
+await apiScopes.SetScopes(reportId, "run", ["reports"], cancellationToken);
+```
+
+`SetScopes` replaces the bindings at the requested level. A null action ID sets
+the default bindings for that object. An action's explicit bindings replace those
+defaults for that action. Several bindings at the same level are alternatives.
+Scope bindings belong to the object itself. Permission rules can still be inherited
+from its ancestors. Register the target action on the object's permission type.
+
+When issuing a token, Base.Auth checks the requested scopes against the actor's
+effective permissions. A scope is eligible if the actor can perform at least one
+action bound to it in an applicable business context. A machine client requesting
+specific scopes must qualify for all of them. A new machine-client request without
+a scope receives all eligible defaults. With a nonempty catalog and no eligible
+defaults, the request fails with `invalid_scope`. A product with no custom scopes
+can issue a scope-free API access token.
+
+For a scoped dynamic endpoint, call
+`context.User.HasRequiredApiScope(catalog, objectId, actionId, cancellationToken)`
+after authenticating the API access token. Then call `IPermissionEvaluator.IsAllowed`
+for the concrete resource context. The scope helper denies when the binding is
+missing. Endpoints that intentionally operate without OAuth scopes can apply
+authentication and business authorization directly. In a product with configured
+API scopes, callers still need an access token for the API, issued under the
+product's scope policy.
+
+A product with its own permission implementation can supply `IApiScopeCatalog`,
+`IPermissionScopeResolver`, and `IPermissionEvaluator` through DI without the EF
+permission store.
 
 Assignment bounds are stored in UTC `ValidFromUtc` and `ValidUntilUtc` columns.
 The provider uses `datetime2` on SQL Server, `timestamp with time zone` on

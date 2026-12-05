@@ -32,6 +32,9 @@ internal static class PermissionServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<IPermissionManagement, EfPermissionManagement>();
         services.TryAddScoped<IPermissionEvaluator, EfPermissionEvaluator>();
+        services.TryAddScoped<EfApiScopeCatalog>();
+        services.TryAddScoped<IApiScopeCatalog>(provider => provider.GetRequiredService<EfApiScopeCatalog>());
+        services.TryAddScoped<IApiScopeManagement>(provider => provider.GetRequiredService<EfApiScopeCatalog>());
         services.TryAddScoped<IPermissionDiagnostics>(provider =>
             provider.GetRequiredService<IPermissionEvaluator>() as IPermissionDiagnostics
             ?? throw new InvalidOperationException(Messages.DiagnosticsUnavailable));

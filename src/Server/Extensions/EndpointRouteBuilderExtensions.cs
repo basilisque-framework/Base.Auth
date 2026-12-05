@@ -14,6 +14,7 @@
    limitations under the License.
 */
 
+using Basilisque.Base.Auth.Server.ClientAuth;
 using Basilisque.Base.Auth.Server.Configuration;
 using Basilisque.Base.Auth.Server.Identity;
 using Microsoft.AspNetCore;
@@ -46,7 +47,7 @@ public static class EndpointRouteBuilderExtensions
         {
             var settings = endpoints.ServiceProvider.GetRequiredService<IOptions<AuthServerOptions>>().Value;
 
-            return endpoints.MapPost(settings.TokenEndpointPath, async (HttpContext context, IServiceActorFactory actors, IOpenIddictApplicationManager applications) =>
+            return endpoints.MapPost(settings.TokenEndpointPath, async (HttpContext context, IServiceActorFactory actors, ApiScopeGrantService scopes) =>
             {
                 var request = context.GetOpenIddictServerRequest() ?? throw new InvalidOperationException(Messages.RequestNotProcessedByServerMiddleware);
                 if (request.IsAuthorizationCodeGrantType())
@@ -54,16 +55,16 @@ public static class EndpointRouteBuilderExtensions
                     return await LocalUserEndpointRouteBuilderExtensions.ExchangeCodeAsync(context,
                         context.RequestServices.GetRequiredService<SignInManager<LocalUser>>(),
                         context.RequestServices.GetRequiredService<ILocalUserAdmission>(),
+                        context.RequestServices.GetRequiredService<IOpenIddictApplicationManager>(), scopes,
                         context.RequestServices.GetRequiredService<IStringLocalizer<AuthProtocolMessages>>());
                 }
 
                 if (!request.IsClientCredentialsGrantType())
                     return Results.BadRequest();
 
-                var application = await applications.FindByClientIdAsync(request.ClientId!, context.RequestAborted) ?? throw new InvalidOperationException(Messages.AuthenticatedClientNotFound);
-
-                if (request.GetScopes().Any(scope => scope != settings.ApiScope) ||
-                    !await applications.HasPermissionAsync(application, Permissions.Prefixes.Scope + settings.ApiScope, context.RequestAborted))
+                var principal = await actors.CreateAsync(request.ClientId!, context.RequestAborted);
+                var granted = await scopes.GetMachineGrant(principal.GetBaseAuthActor(), request.GetScopes(), context.RequestAborted);
+                if (granted is null)
                 {
                     return Results.Forbid(authenticationSchemes: [OpenIddictServerAspNetCoreDefaults.AuthenticationScheme],
                         properties: new Microsoft.AspNetCore.Authentication.AuthenticationProperties(new Dictionary<string, string?>
@@ -72,8 +73,7 @@ public static class EndpointRouteBuilderExtensions
                         }));
                 }
 
-                var principal = await actors.CreateAsync(request.ClientId!, context.RequestAborted);
-                principal.SetScopes(settings.ApiScope);
+                principal.SetScopes(granted);
                 principal.SetResources(settings.Audience);
 
                 return Results.SignIn(principal, authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);

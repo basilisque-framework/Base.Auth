@@ -75,6 +75,11 @@ internal sealed class EfPermissionManagement : IPermissionManagement
             {
                 throw new InvalidOperationException(Messages.RemoveRulesBeforeDetachingActions);
             }
+            if (removed.Length > 0 && await database.ApiScopeBindings.AnyAsync(
+                binding => binding.Object.TypeId == type.Id && binding.ActionId.HasValue && removed.Contains(binding.ActionId.Value), cancellationToken))
+            {
+                throw new InvalidOperationException(Messages.RemoveBindingsBeforeDetachingActions);
+            }
 
             type.Actions.RemoveAll(action => !desired.Contains(action.Key));
             await addMissingActions(database, type, desired, cancellationToken);

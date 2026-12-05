@@ -14,12 +14,11 @@
    limitations under the License.
 */
 
-using Basilisque.Base.Auth.Server.Configuration;
+using Basilisque.Base.Auth.Server.ClientAuth;
 using Basilisque.Base.Auth.Server.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -45,8 +44,7 @@ internal static class LocalUserAdministration
         if (operation == "register-user-client")
         {
             var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
-            var auth = scope.ServiceProvider.GetRequiredService<IOptions<AuthServerOptions>>().Value;
-            await registerClientAsync(applications, auth, identifier, required(configuration, "redirect-uri"));
+            await registerClientAsync(applications, identifier, required(configuration, "redirect-uri"));
         }
         else
         {
@@ -73,7 +71,7 @@ internal static class LocalUserAdministration
         return await users.UpdateSecurityStampAsync(user);
     }
 
-    private static async Task registerClientAsync(IOpenIddictApplicationManager applications, AuthServerOptions auth, string clientId, string redirect)
+    private static async Task registerClientAsync(IOpenIddictApplicationManager applications, string clientId, string redirect)
     {
         if (!Uri.TryCreate(redirect, UriKind.Absolute, out var redirectUri) ||
             (redirectUri.Scheme != Uri.UriSchemeHttps && !(redirectUri.IsLoopback && redirectUri.Scheme == Uri.UriSchemeHttp)) ||
@@ -91,7 +89,7 @@ internal static class LocalUserAdministration
         };
         client.RedirectUris.Add(redirectUri);
         client.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token,
-            Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + auth.ApiScope]);
+            Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code, BaseAuthClientPermissions.UnscopedApiAccess]);
         await applications.CreateAsync(client);
     }
 

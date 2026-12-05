@@ -144,7 +144,7 @@ public sealed class CrossFrameworkTests
         var verifier = base64Url(RandomNumberGenerator.GetBytes(32));
         var challenge = base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
         var authorize = $"connect/authorize?client_id={ClientId}&redirect_uri={Uri.EscapeDataString(Redirect)}" +
-            $"&response_type=code&scope=openid%20api&code_challenge={challenge}&code_challenge_method=S256&state=test-state&nonce=test-nonce";
+            $"&response_type=code&scope=openid&code_challenge={challenge}&code_challenge_method=S256&state=test-state&nonce=test-nonce";
         using var loginRedirect = await browser.GetAsync(authorize);
         var loginLocation = loginRedirect.Headers.Location ?? throw new InvalidOperationException("Missing login redirect.");
         using var loginForm = await browser.GetAsync(loginLocation);
