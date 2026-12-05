@@ -88,6 +88,46 @@ public sealed class ApiScopeTests
         await Assert.That(token.GetClaim("scope").Value).IsEqualTo("reports-admin");
     }
 
+    /// <summary>Checks that automatically stored static binding references stay out of dynamic discovery and issuance.</summary>
+    [Test]
+    public async Task GetScopes_ShouldExcludeStaticScope_WhenOnlyItsBindingWasStored()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true, dynamicApiScopes: false,
+            configureServices: services => services.Configure<AuthServerOptions>(options =>
+                options.StaticApiScopes.Add(new ApiScope("reports-admin", isDefault: true))));
+        await configureScopes(environment, saveAdminScope: false);
+        await using var services = environment.CreateScope();
+        var catalog = services.ServiceProvider.GetRequiredService<IApiScopeCatalog>();
+        // Act
+        var scopes = await catalog.GetScopes();
+        // Assert
+        await Assert.That(scopes.Any(scope => scope.Name == "reports-admin")).IsFalse();
+    }
+
+    /// <summary>Checks that defining an existing static reference accepts either default status and preserves the binding.</summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task SaveScope_ShouldDefineScopeAndKeepBindings_WhenAStaticReferenceAlreadyExists(bool isDefault)
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true, dynamicApiScopes: false,
+            configureServices: services => services.Configure<AuthServerOptions>(options =>
+                options.StaticApiScopes.Add(new ApiScope("reports-admin", isDefault: true))));
+        await configureScopes(environment, saveAdminScope: false);
+        await using var services = environment.CreateScope();
+        var management = services.ServiceProvider.GetRequiredService<IApiScopeManagement>();
+        var catalog = services.ServiceProvider.GetRequiredService<IApiScopeCatalog>();
+        // Act
+        await management.SaveScope(new ApiScope("reports-admin", isDefault));
+        // Assert
+        var scope = (await catalog.GetScopes()).Single(scope => scope.Name == "reports-admin");
+        await Assert.That(scope.IsDefault).IsEqualTo(isDefault);
+        var bindings = await management.GetBindingsForScope("reports-admin");
+        await Assert.That(bindings.Single()).IsEqualTo(("report", "manage"));
+    }
+
     /// <summary>Checks that management can find an object default after all actions override it.</summary>
     [Test]
     public async Task GetBindingsForScope_ShouldIncludeObjectDefault_WhenEveryActionOverridesIt()

@@ -19,7 +19,7 @@ namespace Basilisque.Base.Auth.Authorization.Abstractions;
 /// <summary>Reads application OAuth scope definitions and their bindings to permission objects.</summary>
 public interface IApiScopeCatalog
 {
-    /// <summary>Lists all available custom API scopes.</summary>
+    /// <summary>Lists the API scopes defined for dynamic use.</summary>
     Task<IReadOnlyList<ApiScope>> GetScopes(CancellationToken cancellationToken = default);
 
     /// <summary>Returns the effective scope names for each object and action covered by the requested scopes.</summary>

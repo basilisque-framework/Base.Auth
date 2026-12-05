@@ -20,5 +20,6 @@ internal sealed class StoredApiScope
 {
     public Guid Id { get; init; }
     public required string Name { get; init; }
-    public bool IsDefault { get; set; }
+    // Null represents a binding reference to a statically configured scope.
+    public bool? IsDefault { get; set; }
 }

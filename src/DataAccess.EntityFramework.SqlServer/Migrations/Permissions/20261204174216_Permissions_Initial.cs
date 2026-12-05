@@ -32,7 +32,7 @@ public partial class Permissions_Initial : Migration
             {
                 Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 Name = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
-                IsDefault = table.Column<bool>(type: "bit", nullable: false)
+                IsDefault = table.Column<bool>(type: "bit", nullable: true)
             },
             constraints: table =>
             {

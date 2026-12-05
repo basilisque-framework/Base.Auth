@@ -35,8 +35,8 @@ internal sealed class EfApiScopeCatalog : IApiScopeCatalog, IApiScopeManagement
     public async Task<IReadOnlyList<ApiScope>> GetScopes(CancellationToken cancellationToken = default)
     {
         await using var database = await _factory.CreateDbContextAsync(cancellationToken);
-        return await database.ApiScopes.AsNoTracking().OrderBy(scope => scope.Name)
-            .Select(scope => new ApiScope(scope.Name, scope.IsDefault)).ToArrayAsync(cancellationToken);
+        return await database.ApiScopes.AsNoTracking().Where(scope => scope.IsDefault.HasValue).OrderBy(scope => scope.Name)
+            .Select(scope => new ApiScope(scope.Name, scope.IsDefault == true)).ToArrayAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<(string ObjectId, string ActionId), IReadOnlySet<string>>> GetTargets(
@@ -188,7 +188,8 @@ internal sealed class EfApiScopeCatalog : IApiScopeCatalog, IApiScopeManagement
                 throw new InvalidOperationException(Messages.ApiScopeNameConflict);
             var missing = names.Except(scopes.Select(scope => scope.Name), StringComparer.Ordinal).ToArray();
             var staticNames = _staticScopes?.StaticScopes.Select(scope => scope.Name).ToHashSet(StringComparer.Ordinal);
-            if (missing.Any(name => staticNames?.Contains(name) != true))
+            if (missing.Concat(scopes.Where(scope => !scope.IsDefault.HasValue).Select(scope => scope.Name))
+                .Any(name => staticNames?.Contains(name) != true))
                 throw new ArgumentOutOfRangeException(nameof(scopeNames));
 
             foreach (var name in missing)

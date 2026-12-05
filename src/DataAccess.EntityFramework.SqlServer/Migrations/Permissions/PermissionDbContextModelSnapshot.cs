@@ -58,7 +58,7 @@ namespace Basilisque.Base.Auth.DataAccess.EntityFramework.SqlServer.Migrations.P
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<bool>("IsDefault")
+                    b.Property<bool?>("IsDefault")
                         .HasColumnType("bit");
 
                     b.Property<string>("Name")

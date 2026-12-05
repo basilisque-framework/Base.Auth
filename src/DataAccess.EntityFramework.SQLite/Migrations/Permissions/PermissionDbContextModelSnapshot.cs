@@ -53,7 +53,7 @@ namespace Basilisque.Base.Auth.DataAccess.EntityFramework.SQLite.Migrations.Perm
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsDefault")
+                    b.Property<bool?>("IsDefault")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")

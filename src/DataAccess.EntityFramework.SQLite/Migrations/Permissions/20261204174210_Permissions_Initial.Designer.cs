@@ -56,7 +56,7 @@ partial class Permissions_Initial
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT");
 
-                b.Property<bool>("IsDefault")
+                b.Property<bool?>("IsDefault")
                     .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")

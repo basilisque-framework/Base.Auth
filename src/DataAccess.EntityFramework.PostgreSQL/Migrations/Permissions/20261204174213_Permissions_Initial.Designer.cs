@@ -61,7 +61,7 @@ partial class Permissions_Initial
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
-                b.Property<bool>("IsDefault")
+                b.Property<bool?>("IsDefault")
                     .HasColumnType("boolean");
 
                 b.Property<string>("Name")

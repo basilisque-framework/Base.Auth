@@ -21,7 +21,8 @@ namespace Basilisque.Base.Auth.Authorization;
 /// <summary>Manages the application OAuth scope catalog from trusted application code.</summary>
 public interface IApiScopeManagement
 {
-    /// <summary>Creates the named scope or updates its default status.</summary>
+    /// <summary>Defines the named scope for dynamic use and sets its default status.</summary>
+    /// <remarks>An existing static binding reference keeps its bindings when the scope is defined.</remarks>
     Task SaveScope(ApiScope scope, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes a scope after its object and action bindings have been removed.</summary>

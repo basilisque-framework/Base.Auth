@@ -58,7 +58,7 @@ namespace Basilisque.Base.Auth.DataAccess.EntityFramework.PostgreSQL.Migrations.
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("IsDefault")
+                    b.Property<bool?>("IsDefault")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Name")

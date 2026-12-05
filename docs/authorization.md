@@ -114,9 +114,11 @@ Choose the API scope mode when configuring `AddBaseAuthServer`:
 The EF store registers `IApiScopeCatalog` and `IApiScopeManagement`. Trusted
 application code can manage the catalog and bindings. In static mode, the server
 configuration supplies the names and defaults. Set bindings directly with
-`SetScopes`. The EF store creates any missing configured scope entries when they
-are first bound. In dynamic mode, use `SaveScope` to define a name and its default
-status before binding it.
+`SetScopes`. The EF store creates a reference when a configured scope is first
+bound. If you switch to dynamic mode with the same database, call `SaveScope` for
+each formerly static scope you want to make available, with its intended default
+status. This keeps its existing bindings. In dynamic mode, define new scope names
+with `SaveScope` before binding them.
 The API scope name is case-sensitive and must be distinct under the database collation.
 Base.Auth reserves the OpenID Connect names `openid`, `profile`, `email`, `address`,
 `phone`, and `offline_access` for their protocol purposes.
