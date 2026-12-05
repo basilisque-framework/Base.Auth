@@ -19,14 +19,13 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Client;
-using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Basilisque.Base.Auth.Client.ClientAuth;
 
 internal sealed class RuntimeMachineClientRegistry : IRuntimeMachineClientRegistry, IDisposable
 {
     private readonly object _gate = new();
-    private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Entry> _entries = new(MachineClientRegistration.NameUniquenessComparer);
     private readonly HashSet<string> _fixedNames;
     private readonly OpenIddictClientService _openIddict;
     private bool _disposed;
@@ -37,15 +36,14 @@ internal sealed class RuntimeMachineClientRegistry : IRuntimeMachineClientRegist
     public RuntimeMachineClientRegistry(OpenIddictClientService openIddict, IEnumerable<FixedMachineClientName> fixedNames)
     {
         _openIddict = openIddict;
-        _fixedNames = new HashSet<string>(fixedNames.Select(name => name.Value), StringComparer.OrdinalIgnoreCase);
+        _fixedNames = new HashSet<string>(fixedNames.Select(name => name.Value), MachineClientRegistration.NameUniquenessComparer);
     }
 
     /// <inheritdoc />
     public void RegisterOrUpdate(string registrationName, Action<MachineClientOptions> configure,
         Func<ClientSigningCredential> createCredential)
     {
-        if (string.IsNullOrWhiteSpace(registrationName) || registrationName.Any(character => character is '\u001e' or '\u001f'))
-            throw new ArgumentException(Messages.ValidRegistrationNameRequired, nameof(registrationName));
+        MachineClientRegistration.ValidateName(registrationName);
         if (_fixedNames.Contains(registrationName))
             throw new InvalidOperationException(Messages.FixedMachineClientNameExists);
         if (configure is null)
@@ -62,15 +60,6 @@ internal sealed class RuntimeMachineClientRegistry : IRuntimeMachineClientRegist
         Entry entry;
         try
         {
-            var registration = new OpenIddictClientRegistration
-            {
-                RegistrationId = registrationName,
-                Issuer = settings.Authority,
-                ClientId = settings.ClientId,
-                ClientType = ClientTypes.Confidential,
-                ConfigurationEndpoint = new Uri(settings.Authority.AbsoluteUri.TrimEnd('/') + "/.well-known/openid-configuration")
-            };
-            registration.ClientAuthenticationMethods.Add(ClientAuthenticationMethods.PrivateKeyJwt);
             var signing = credential.Credentials;
             var cryptoFactory = signing.CryptoProviderFactory ?? signing.Key.CryptoProviderFactory;
             if (cryptoFactory.GetType() == typeof(CryptoProviderFactory))
@@ -78,9 +67,8 @@ internal sealed class RuntimeMachineClientRegistry : IRuntimeMachineClientRegist
                 // A cached signature provider can retain a key after its registration has been retired.
                 signing.CryptoProviderFactory = new CryptoProviderFactory(cryptoFactory) { CacheSignatureProviders = false };
             }
-            registration.SigningCredentials.Add(signing);
-            foreach (var scope in settings.Scopes)
-                registration.Scopes.Add(scope);
+            var registration = MachineClientRegistration.Create(registrationName, settings, signing);
+            registration.ConfigurationEndpoint = new Uri(settings.Authority.AbsoluteUri.TrimEnd('/') + "/.well-known/openid-configuration");
             registration.ConfigurationManager = new ConfigurationManager<OpenIddictConfiguration>(
                 registration.ConfigurationEndpoint.AbsoluteUri, new OpenIddictClientRetriever(_openIddict, registration));
             entry = new Entry(registration, credential, settings.CacheAccessTokens, settings.RefreshMargin);
@@ -93,17 +81,21 @@ internal sealed class RuntimeMachineClientRegistry : IRuntimeMachineClientRegist
 
         Entry? previous;
         bool disposed;
+        bool nameConflict;
         lock (_gate)
         {
             disposed = _disposed;
             _entries.TryGetValue(registrationName, out previous);
-            if (!disposed)
+            nameConflict = previous is not null && previous.Registration.RegistrationId != registrationName;
+            if (!disposed && !nameConflict)
                 _entries[registrationName] = entry;
         }
-        if (disposed)
+        if (disposed || nameConflict)
         {
             entry.Release();
-            throw new ObjectDisposedException(nameof(RuntimeMachineClientRegistry));
+            if (disposed)
+                throw new ObjectDisposedException(nameof(RuntimeMachineClientRegistry));
+            throw new InvalidOperationException(Messages.MachineClientRegistrationExists);
         }
         previous?.Release();
     }
@@ -111,13 +103,12 @@ internal sealed class RuntimeMachineClientRegistry : IRuntimeMachineClientRegist
     /// <inheritdoc />
     public bool Remove(string registrationName)
     {
-        if (string.IsNullOrWhiteSpace(registrationName))
-            throw new ArgumentException(Messages.RegistrationNameRequired, nameof(registrationName));
+        MachineClientRegistration.ValidateName(registrationName);
 
         Entry? entry;
         lock (_gate)
         {
-            if (!_entries.TryGetValue(registrationName, out entry))
+            if (!_entries.TryGetValue(registrationName, out entry) || entry.Registration.RegistrationId != registrationName)
                 return false;
             _entries.Remove(registrationName);
         }
@@ -129,7 +120,7 @@ internal sealed class RuntimeMachineClientRegistry : IRuntimeMachineClientRegist
     {
         lock (_gate)
         {
-            if (!_entries.TryGetValue(registrationName, out var entry))
+            if (!_entries.TryGetValue(registrationName, out var entry) || entry.Registration.RegistrationId != registrationName)
                 return null;
             entry.Retain();
             return entry;

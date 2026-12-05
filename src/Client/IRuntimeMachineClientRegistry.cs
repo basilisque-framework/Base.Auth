@@ -22,7 +22,8 @@ namespace Basilisque.Base.Auth.Client;
 public interface IRuntimeMachineClientRegistry
 {
     /// <summary>Adds a connection or replaces its settings, signing credential, and token cache.</summary>
-    /// <param name="registrationName">The local name used to request an access token.</param>
+    /// <param name="registrationName">The local name used to request an access token. Names are unique regardless of casing.
+    /// To replace a registration, use its exact name.</param>
     /// <param name="configure">Sets the issuer, client ID, scopes, and token cache settings.</param>
     /// <param name="createCredential">
     /// Creates a fresh signing credential owned by the registry. A custom crypto provider must release

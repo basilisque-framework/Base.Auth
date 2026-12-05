@@ -40,8 +40,7 @@ internal sealed class CachedAccessTokenProvider : IAccessTokenProvider, IDisposa
 
     public async Task<AccessToken> GetAccessTokenAsync(string registrationName, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(registrationName))
-            throw new ArgumentException(Messages.RegistrationNameRequired, nameof(registrationName));
+        MachineClientRegistration.ValidateName(registrationName);
 
         cancellationToken.ThrowIfCancellationRequested();
 

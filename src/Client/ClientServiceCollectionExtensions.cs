@@ -21,7 +21,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using OpenIddict.Client;
-using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Basilisque.Base.Auth.Client;
 
@@ -35,7 +34,7 @@ public static class ClientServiceCollectionExtensions
         /// Registers a named machine client that authenticates using a signed client assertion.
         /// </summary>
         /// <param name="registrationName">
-        /// A unique local name for this registration.
+        /// A local name unique regardless of casing.
         /// Pass the same name to <see cref="IAccessTokenProvider.GetAccessTokenAsync"/> to select the client.
         /// </param>
         /// <param name="configure">Configures the HTTPS authority, the client ID registered at that authority, the requested scopes, and token cache settings.</param>
@@ -59,8 +58,7 @@ public static class ClientServiceCollectionExtensions
             Func<IServiceProvider, ClientSigningCredential> credentialFactory,
             Action<OpenIddictClientBuilder>? configureOpenIddict = null)
         {
-            if (string.IsNullOrWhiteSpace(registrationName))
-                throw new ArgumentException(Messages.RegistrationNameRequired, nameof(registrationName));
+            MachineClientRegistration.ValidateName(registrationName);
 
             if (configure is null)
                 throw new ArgumentNullException(nameof(configure));
@@ -69,7 +67,7 @@ public static class ClientServiceCollectionExtensions
                 throw new ArgumentNullException(nameof(credentialFactory));
 
             if (services.Any(descriptor => descriptor.ServiceType == typeof(ClientSigningCredential) &&
-                Equals(descriptor.ServiceKey, registrationName)))
+                descriptor.ServiceKey is string name && MachineClientRegistration.NameUniquenessComparer.Equals(name, registrationName)))
             {
                 throw new InvalidOperationException(Messages.MachineClientRegistrationExists);
             }
@@ -83,17 +81,8 @@ public static class ClientServiceCollectionExtensions
             services.AddOptions<OpenIddictClientOptions>().Configure<IServiceProvider>((options, provider) =>
             {
                 var settings = provider.GetRequiredService<IOptionsMonitor<MachineClientOptions>>().Get(registrationName);
-                var registration = new OpenIddictClientRegistration
-                {
-                    RegistrationId = registrationName,
-                    Issuer = settings.Authority,
-                    ClientId = settings.ClientId
-                };
-                registration.ClientAuthenticationMethods.Add(ClientAuthenticationMethods.PrivateKeyJwt);
-                registration.SigningCredentials.Add(provider.GetRequiredKeyedService<ClientSigningCredential>(registrationName).Credentials);
-                foreach (var scope in settings.Scopes)
-                    registration.Scopes.Add(scope);
-                options.Registrations.Add(registration);
+                var signing = provider.GetRequiredKeyedService<ClientSigningCredential>(registrationName).Credentials;
+                options.Registrations.Add(MachineClientRegistration.Create(registrationName, settings, signing));
             });
 
             addClientServices(services, configureOpenIddict);
