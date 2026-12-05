@@ -57,9 +57,9 @@ tenant requested by the API call.
 
 `LocalIdentityDbContext` uses the standard Identity model with Base.Auth table names,
 an optional application context, account status, and a unique normalized email index.
-New accounts use UUIDv7 `Guid` keys. Both contexts use the same Basilisque provider
-and connection settings. Each
-provider assembly contains `Migrations/Auth` for `AuthDbContext` and
+New accounts use UUIDv7 `Guid` keys. Identity uses the same Basilisque provider
+configuration and `AuthDbContext` connection settings as the protocol store.
+Each provider assembly contains `Migrations/Auth` for `AuthDbContext` and
 `Migrations/Identity` for `LocalIdentityDbContext`. Both contexts record
 applied migration IDs in `__BASAuthMigrationsHistory`. Migration IDs must be unique
 across the two Base.Auth contexts for each provider.

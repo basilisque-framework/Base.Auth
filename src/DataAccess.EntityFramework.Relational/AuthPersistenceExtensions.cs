@@ -17,13 +17,15 @@
 using Basilisque.Base.Auth.Authorization.EntityFramework;
 using Basilisque.Base.Auth.DataAccess.EntityFramework.Relational.Model;
 using Basilisque.Base.Auth.Server.ClientAuth;
-using Basilisque.DataAccess.EntityFramework.Base.Connection;
 using Basilisque.DataAccess.EntityFramework.Base.Data;
 using Basilisque.DataAccess.EntityFramework.Base.DependencyInjection;
 using Basilisque.DataAccess.EntityFramework.Base.Model;
+using Basilisque.DataAccess.EntityFramework.Base.Provider;
 using Basilisque.DataAccess.EntityFramework.Relational.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -34,8 +36,6 @@ namespace Basilisque.Base.Auth.DataAccess.EntityFramework.Relational;
 /// </summary>
 public static class AuthPersistenceExtensions
 {
-    internal const string MigrationsHistoryTable = "__BASAuthMigrationsHistory";
-
     /// <param name="identity">The builder for local Identity accounts.</param>
     extension(IdentityBuilder identity)
     {
@@ -49,14 +49,22 @@ public static class AuthPersistenceExtensions
             services.AddDbContext<LocalIdentityDbContext>((services, options) =>
             {
                 var provider = services.GetRequiredService<IDbProviderServiceProvider>();
-                var identityProvider = provider.GetRequiredService<ILocalIdentityProvider>();
-                var providerKey = identityProvider.ProviderKey;
-                var connection = provider.GetRequiredService<IConnectionStringBuilder>().GetConnectionString(nameof(AuthDbContext), providerKey);
-                var migrationAssembly = services.GetRequiredService<IMigrationAssemblyResolver>()
-                    .GetMigrationAssemblyName(typeof(LocalIdentityDbContext), providerKey)
-                    ?? throw new InvalidOperationException(Messages.MissingIdentityMigrations(providerKey));
+                // The Basilisque configurator requires a BaseDbContext and selects the connection by its type.
+                // Identity shares the AuthDbContext connection and uses its own migration assembly mapping.
+                using var authContext = new AuthDbContext(provider);
+                provider.GetRequiredService<IDbContextOptionsConfigurator>().Configure(authContext, options);
 
-                identityProvider.Configure(options, connection, migrationAssembly, MigrationsHistoryTable);
+                // Provider metadata is available in design-time factories. Runtime provider registration can omit it.
+                var providerKey = provider.GetService<IDbProviderInfo>()?.ProviderKey
+                    ?? services.GetRequiredService<IConfiguration>()[$"{provider.DatabaseConfigurationSectionName}:Provider"];
+                var migrationAssembly = string.IsNullOrWhiteSpace(providerKey)
+                    ? RelationalOptionsExtension.Extract(options.Options).MigrationsAssembly
+                    : services.GetRequiredService<IMigrationAssemblyResolver>()
+                        .GetMigrationAssemblyName(typeof(LocalIdentityDbContext), providerKey);
+                if (migrationAssembly is null)
+                    throw new InvalidOperationException(Messages.MissingIdentityMigrations(providerKey ?? string.Empty));
+
+                AuthRelationalOptions.ConfigureMigrations(options, migrationAssembly);
             });
             services.TryAddEnumerable(ServiceDescriptor.Scoped<IDbInitializer, MigrationInitializer<LocalIdentityDbContext>>());
             return identity.AddEntityFrameworkStores<LocalIdentityDbContext>();

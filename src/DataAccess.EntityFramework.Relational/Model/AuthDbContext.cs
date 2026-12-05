@@ -14,10 +14,10 @@
    limitations under the License.
 */
 
+using Basilisque.Base.Auth.Authorization.EntityFramework;
 using Basilisque.DataAccess.EntityFramework.Base.DependencyInjection;
 using Basilisque.DataAccess.EntityFramework.Relational.Model;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using OpenIddict.EntityFrameworkCore.Models;
 
 namespace Basilisque.Base.Auth.DataAccess.EntityFramework.Relational.Model;
@@ -47,12 +47,7 @@ public sealed class AuthDbContext : BaseDbContext<AuthDbContext>
     {
         base.OnConfiguring(optionsBuilder);
 
-        var relationalOptions = RelationalOptionsExtension.Extract(optionsBuilder.Options);
-
-        ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(
-            relationalOptions.WithMigrationsHistoryTableName(AuthPersistenceExtensions.MigrationsHistoryTable)
-            );
-
+        AuthRelationalOptions.ConfigureMigrations(optionsBuilder);
         optionsBuilder.UseOpenIddict();
     }
 

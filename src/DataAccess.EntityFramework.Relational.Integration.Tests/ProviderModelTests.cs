@@ -127,6 +127,24 @@ public sealed class ProviderModelTests
         await Assert.That(database.Database.GetMigrations().Single().EndsWith("_Identity_InitialLocalIdentity", StringComparison.Ordinal)).IsTrue();
     }
 
+    /// <summary>Checks that the Identity context uses the connection override for the protocol context.</summary>
+    [Test]
+    public async Task AddBaseAuthRelationalUserStore_ShouldUseAuthConnection_WhenTheContextHasAnOverride()
+    {
+        // Arrange
+        using var provider = createProvider("SQLite", localUsers: true);
+        using var scope = provider.CreateScope();
+        const string connectionString = "Data Source=auth-override.db";
+        scope.ServiceProvider.GetRequiredService<IConfiguration>()[
+            "Database:ConnectionStrings:AuthDbContext:SQLite:ConnectionString"] = connectionString;
+
+        // Act
+        var connection = scope.ServiceProvider.GetRequiredService<LocalIdentityDbContext>().Database.GetDbConnection();
+
+        // Assert
+        await Assert.That(connection.ConnectionString).IsEqualTo(connectionString);
+    }
+
     /// <summary>Checks that a machine-only host exposes only its protocol migration initializer.</summary>
     [Test]
     public async Task GetServices_ShouldReturnOnlyAuthInitializer_WhenLocalStoreIsDisabled()

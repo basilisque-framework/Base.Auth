@@ -18,7 +18,6 @@ using Basilisque.DataAccess.EntityFramework.Base.DependencyInjection;
 using Basilisque.DataAccess.EntityFramework.Base.Stamping;
 using Basilisque.DataAccess.EntityFramework.Relational.Model;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Basilisque.Base.Auth.Authorization.EntityFramework;
@@ -54,9 +53,7 @@ public sealed class PermissionDbContext : BaseDbContext<PermissionDbContext>
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         base.OnConfiguring(optionsBuilder);
-        var relationalOptions = RelationalOptionsExtension.Extract(optionsBuilder.Options);
-        ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(
-            relationalOptions.WithMigrationsHistoryTableName("__BASAuthMigrationsHistory"));
+        AuthRelationalOptions.ConfigureMigrations(optionsBuilder);
     }
 
     /// <inheritdoc />
