@@ -97,4 +97,6 @@
   <data name="ApiScopeUnavailable" xml:space="preserve"><value>Ein angeforderter API-Scope ist für diese Autorisierung nicht verfügbar.</value></data>
   <data name="InvalidApiScopeOptions" xml:space="preserve"><value>Verwenden Sie entweder einen dynamischen API-Scope-Katalog oder eine statische Liste mit gültigen, eindeutigen Scope-Namen.</value></data>
   <data name="MissingApiScopeServices" xml:space="preserve"><value>Für API-Scopes fehlen die folgenden Dienstregistrierungen: {0}.</value></data>
+  <data name="ConflictingOidcClientRegistration" xml:space="preserve"><value>Für den OpenID-Connect-Client ist bereits eine andere Registrierung vorhanden.</value></data>
+  <data name="InvalidOidcRedirectUri" xml:space="preserve"><value>Verwenden Sie eine absolute HTTPS-Rückrufadresse oder für einen öffentlichen Client eine HTTP-Rückrufadresse mit Loopback-IP.</value></data>
 </root>

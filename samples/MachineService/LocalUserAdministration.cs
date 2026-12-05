@@ -19,8 +19,6 @@ using Basilisque.Base.Auth.Server.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using OpenIddict.Abstractions;
-using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Basilisque.Base.Auth.MachineService;
 
@@ -43,8 +41,10 @@ internal static class LocalUserAdministration
         await using var scope = services.CreateAsyncScope();
         if (operation == "register-user-client")
         {
-            var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
-            await registerClientAsync(applications, identifier, required(configuration, "redirect-uri"));
+            var registry = scope.ServiceProvider.GetRequiredService<IOidcClientRegistry>();
+            if (!Uri.TryCreate(required(configuration, "redirect-uri"), UriKind.Absolute, out var redirectUri))
+                throw new InvalidOperationException(Messages.InvalidRedirectUri);
+            await registry.RegisterPublicClientAsync(identifier, redirectUri, allowUnscopedApiAccess: true);
         }
         else
         {
@@ -69,28 +69,6 @@ internal static class LocalUserAdministration
         }
         user.Enabled = operation == "enable-user";
         return await users.UpdateSecurityStampAsync(user);
-    }
-
-    private static async Task registerClientAsync(IOpenIddictApplicationManager applications, string clientId, string redirect)
-    {
-        if (!Uri.TryCreate(redirect, UriKind.Absolute, out var redirectUri) ||
-            (redirectUri.Scheme != Uri.UriSchemeHttps && !(redirectUri.IsLoopback && redirectUri.Scheme == Uri.UriSchemeHttp)) ||
-            !string.IsNullOrEmpty(redirectUri.Fragment) || !string.IsNullOrEmpty(redirectUri.UserInfo))
-        {
-            throw new InvalidOperationException(Messages.InvalidRedirectUri);
-        }
-
-        var client = new OpenIddictApplicationDescriptor
-        {
-            ClientId = clientId,
-            ClientType = ClientTypes.Public,
-            ApplicationType = redirectUri.IsLoopback ? ApplicationTypes.Native : ApplicationTypes.Web,
-            ConsentType = ConsentTypes.Implicit
-        };
-        client.RedirectUris.Add(redirectUri);
-        client.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token,
-            Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code, BaseAuthClientPermissions.UnscopedApiAccess]);
-        await applications.CreateAsync(client);
     }
 
     private static string required(IConfiguration configuration, string option)

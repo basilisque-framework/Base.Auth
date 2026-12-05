@@ -117,6 +117,27 @@ account blocks sign-in and authorization code exchange. Already issued access to
 remain valid until expiry. The local user flow uses short-lived access tokens and a
 browser session for repeat authorization. It does not issue refresh tokens.
 
+### Register OpenID Connect clients from application code
+
+Resolve `IOidcClientRegistry` from a service scope after applying the
+authentication migrations. Client IDs and callback addresses are supplied by
+the application. Keep confidential client secrets on the web host.
+
+```csharp
+await registry.RegisterWebClientAsync("product-web", webCallback, webClientSecret,
+    apiScopes: ["product.staff"], cancellationToken: cancellationToken);
+await registry.RegisterPublicClientAsync("product-desktop", desktopLoopbackCallback,
+    apiScopes: ["product.partner"], cancellationToken: cancellationToken);
+```
+
+Public browser clients can register an HTTPS callback. Public desktop clients
+can register an HTTP callback on a loopback IP address. For a product with no
+custom API scopes, pass `allowUnscopedApiAccess: true` to an approved client
+that should receive API tokens. Repeating the same registration is safe.
+Use explicit administration for changes such as secret rotation.
+Set `AuthServerOptions.EnableClientCredentials = false` on a server that only
+accepts user sign-in flows.
+
 ### Require a password change at next sign-in
 
 From an authorized administration operation, call

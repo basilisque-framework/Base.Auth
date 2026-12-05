@@ -25,6 +25,8 @@ internal static class Messages
 
     internal static string AssignedRoleNotFound => get(nameof(AssignedRoleNotFound));
 
+    internal static string AssignmentsMustUseManagedRoles => get(nameof(AssignmentsMustUseManagedRoles));
+
     internal static string ApiScopeNameConflict => get(nameof(ApiScopeNameConflict));
 
     internal static string AssignmentRequiresKnownRole => get(nameof(AssignmentRequiresKnownRole));

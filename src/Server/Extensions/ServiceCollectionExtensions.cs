@@ -49,6 +49,7 @@ public static class ServiceCollectionExtensions
                 .ValidateOnStart();
             services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AuthServerOptions>, AuthServerOptionsValidator>());
             services.TryAddScoped<IMachineClientRegistry, MachineClientRegistry>();
+            services.TryAddScoped<IOidcClientRegistry, OidcClientRegistry>();
             services.TryAddScoped<IServiceActorFactory, RegisteredServiceActorFactory>();
             services.TryAddSingleton<ApiScopeConfiguration>();
             services.AddSingleton<IStaticApiScopeSource>(provider => provider.GetRequiredService<ApiScopeConfiguration>());
@@ -66,6 +67,7 @@ public static class ServiceCollectionExtensions
                     .UseScopedHandler<ApiScopeDiscoveryHandler>()
                     .SetOrder(OpenIddictServerHandlers.Discovery.AttachScopes.Descriptor.Order + 500));
                 options.AddEventHandler<OpenIddictServerEvents.ProcessAuthenticationContext>(handler => handler
+                    .AddFilter<OpenIddictServerHandlerFilters.RequireClientAssertionPrincipal>()
                     .UseScopedHandler<ClientAssertionReplayHandler>()
                     .SetOrder(int.MaxValue - 100_000));
                 configureOpenIddict(options);
@@ -75,6 +77,8 @@ public static class ServiceCollectionExtensions
                 protocol.Issuer = settings.Value.Issuer;
                 protocol.TokenEndpointUris.Add(new Uri(settings.Value.TokenEndpointPath.TrimStart('/'), UriKind.Relative));
                 protocol.AccessTokenLifetime = settings.Value.AccessTokenLifetime;
+                if (!settings.Value.EnableClientCredentials)
+                    protocol.GrantTypes.Remove(OpenIddict.Abstractions.OpenIddictConstants.GrantTypes.ClientCredentials);
             });
             return services;
         }

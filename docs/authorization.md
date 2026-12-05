@@ -63,7 +63,11 @@ a leaf and its explicit rules. Move or delete its children before deleting a par
 
 `SaveRole` creates a role or replaces all its explicit rules. Existing assignments
 continue to apply. `AssignRole` returns an ID that callers can pass to
-`RevokeAssignment`. Use `GetCatalog`, `GetRoles`, and `GetAssignments` to build
+`RevokeAssignment`. Use `SetPermanentRoleAssignments` when an administrative
+form replaces a set of permanent roles for one actor and scope. Provide the
+roles managed by the form and the desired subset. The change runs in one
+transaction and preserves timed assignments and assignments outside the managed set.
+Use `GetCatalog`, `GetRoles`, and `GetAssignments` to build
 application-owned administration. The application authorizes these operations.
 Objects, object types, actions, and roles can have optional display labels up to
 256 characters. Use the key when a label is missing. Update or clear a label with

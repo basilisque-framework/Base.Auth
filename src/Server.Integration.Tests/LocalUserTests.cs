@@ -18,6 +18,7 @@ using Basilisque.Base.Auth.Abstractions.Identity;
 using Basilisque.Base.Auth.Authorization;
 using Basilisque.Base.Auth.Authorization.Abstractions;
 using Basilisque.Base.Auth.Server.ClientAuth;
+using Basilisque.Base.Auth.Server.Configuration;
 using Basilisque.Base.Auth.Server.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
@@ -44,6 +45,45 @@ public sealed class LocalUserTests
     private const string ClientId = "user-client";
     private const string Redirect = "https://client.example/callback";
     private const string Verifier = "test-code-verifier-with-at-least-43-characters";
+
+    /// <summary>Checks that an identical confidential client registration can be repeated.</summary>
+    [Test]
+    public async Task RegisterWebClientAsync_ShouldReuseRegistration_WhenTheConfigurationMatches()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true);
+        await using var scope = environment.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<IOidcClientRegistry>();
+        var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+        var redirect = new Uri(Redirect);
+        const string secret = "first-party-web-integration-test-secret";
+        await registry.RegisterWebClientAsync(ClientId, redirect, secret, apiScopes: ["systemhaus.staff"]);
+        var original = (await applications.FindByClientIdAsync(ClientId))!;
+
+        // Act
+        await registry.RegisterWebClientAsync(ClientId, redirect, secret, apiScopes: ["systemhaus.staff"]);
+
+        // Assert
+        var registered = (await applications.FindByClientIdAsync(ClientId))!;
+        await Assert.That(await applications.GetIdAsync(registered)).IsEqualTo(await applications.GetIdAsync(original));
+        await Assert.That(await applications.HasPermissionAsync(registered, Permissions.Prefixes.Scope + "systemhaus.staff")).IsTrue();
+    }
+
+    /// <summary>Checks that a user-only server rejects client credentials while retaining its authorization-code flow.</summary>
+    [Test]
+    public async Task ExchangeAsync_ShouldRejectClientCredentials_WhenOnlyUserSignInIsEnabled()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true,
+            configureServices: services => services.Configure<AuthServerOptions>(options => options.EnableClientCredentials = false));
+
+        // Act
+        using var response = await environment.ExchangeAsync(environment.CreateAssertion());
+
+        // Assert
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        await Assert.That(body.RootElement.GetProperty("error").GetString()).IsEqualTo(Errors.UnsupportedGrantType);
+    }
 
     /// <summary>Checks that the token carries the admitted internal identity.</summary>
     [Test]
@@ -365,19 +405,9 @@ public sealed class LocalUserTests
         var users = scope.ServiceProvider.GetRequiredService<UserManager<LocalUser>>();
         var user = new LocalUser { UserName = Email, Email = Email, ContextId = contextId };
         await ensureSuccessAsync(users.CreateAsync(user, Password));
-        var descriptor = new OpenIddictApplicationDescriptor
-        {
-            ClientId = ClientId,
-            ClientType = ClientTypes.Public,
-            ConsentType = ConsentTypes.Implicit
-        };
-        descriptor.RedirectUris.Add(new Uri(Redirect));
-        descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token,
-            Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code,
-            BaseAuthClientPermissions.UnscopedApiAccess]);
-        if (apiScope is not null)
-            descriptor.Permissions.Add(Permissions.Prefixes.Scope + apiScope);
-        await scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>().CreateAsync(descriptor);
+        var registry = scope.ServiceProvider.GetRequiredService<IOidcClientRegistry>();
+        await registry.RegisterPublicClientAsync(ClientId, new Uri(Redirect),
+            apiScope is null ? [] : [apiScope], allowUnscopedApiAccess: true);
         return user.Id.ToString("D");
     }
 

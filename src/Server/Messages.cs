@@ -35,6 +35,10 @@ internal static class Messages
 
     internal static string ClientAlreadyExists => get(nameof(ClientAlreadyExists));
 
+    internal static string ConflictingOidcClientRegistration => get(nameof(ConflictingOidcClientRegistration));
+
+    internal static string InvalidOidcRedirectUri => get(nameof(InvalidOidcRedirectUri));
+
     internal static string ClientNotFound => get(nameof(ClientNotFound));
 
     internal static string HttpsAuthorityRequired => get(nameof(HttpsAuthorityRequired));

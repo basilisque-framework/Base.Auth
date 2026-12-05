@@ -86,6 +86,17 @@ public interface IPermissionManagement
     /// <summary>Adds a scoped assignment and returns its ID for later revocation.</summary>
     Task<Guid> AssignRole(RoleAssignment assignment, CancellationToken cancellationToken = default);
 
+    /// <summary>Atomically sets the permanent assignments for the specified roles, actor, and scope.</summary>
+    /// <param name="actorKind">The kind of actor whose assignments are managed.</param>
+    /// <param name="subjectId">The actor's subject ID.</param>
+    /// <param name="scopeId">The scope whose assignments are managed.</param>
+    /// <param name="managedRoleIds">The roles this operation may add or remove.</param>
+    /// <param name="assignedRoleIds">The desired subset of the managed roles.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <remarks>Preserves timed assignments and assignments outside the specified actor, scope, and roles.</remarks>
+    Task SetPermanentRoleAssignments(string actorKind, string subjectId, string scopeId,
+        IEnumerable<string> managedRoleIds, IEnumerable<string> assignedRoleIds, CancellationToken cancellationToken = default);
+
     /// <summary>Lists the assignments of the given actor, including future and expired assignments.</summary>
     Task<IReadOnlyDictionary<Guid, RoleAssignment>> GetAssignments(string actorKind, string subjectId,
         CancellationToken cancellationToken = default);

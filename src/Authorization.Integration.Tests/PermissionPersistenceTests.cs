@@ -41,6 +41,54 @@ public sealed class PermissionPersistenceTests
         _clock.GetUtcNow().Returns(_start);
     }
 
+    /// <summary>Checks that replacing permanent roles respects scope, managed roles, and validity windows.</summary>
+    [Test]
+    public async Task SetPermanentRoleAssignments_ShouldReplaceOnlyManagedPermanentAssignments_InTheSelectedScope()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        await using var services = createServices(database.ConnectionString);
+        await using var scope = services.CreateAsyncScope();
+        var management = scope.ServiceProvider.GetRequiredService<IPermissionManagement>();
+        foreach (var role in new[] { "read", "write", "other" })
+            await management.SaveRole(new PermissionRole(role, []));
+        var actor = _actor;
+        var removed = await management.AssignRole(new RoleAssignment("read", actor.Kind, actor.SubjectId, "site"));
+        var timed = await management.AssignRole(new RoleAssignment("read", actor.Kind, actor.SubjectId, "site", _start));
+        var outsideScope = await management.AssignRole(new RoleAssignment("read", actor.Kind, actor.SubjectId, "other-site"));
+        var unmanaged = await management.AssignRole(new RoleAssignment("other", actor.Kind, actor.SubjectId, "site"));
+
+        // Act
+        await management.SetPermanentRoleAssignments(actor.Kind, actor.SubjectId, "site", ["read", "write"], ["write"]);
+
+        // Assert
+        var assignments = await management.GetAssignments(actor.Kind, actor.SubjectId);
+        await Assert.That(assignments.ContainsKey(removed)).IsFalse();
+        await Assert.That(assignments.ContainsKey(timed) && assignments.ContainsKey(outsideScope) && assignments.ContainsKey(unmanaged)).IsTrue();
+        await Assert.That(assignments.Values.Count(assignment => assignment.RoleId == "write")).IsEqualTo(1);
+    }
+
+    /// <summary>Checks that an invalid role leaves the previous assignments intact.</summary>
+    [Test]
+    public async Task SetPermanentRoleAssignments_ShouldPreserveAssignments_WhenTheDesiredRoleDoesNotExist()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        await using var services = createServices(database.ConnectionString);
+        await using var scope = services.CreateAsyncScope();
+        var management = scope.ServiceProvider.GetRequiredService<IPermissionManagement>();
+        await management.SaveRole(new PermissionRole("read", []));
+        var assigned = await management.AssignRole(new RoleAssignment("read", _actor.Kind, _actor.SubjectId, "site"));
+
+        // Act
+        var replace = () => management.SetPermanentRoleAssignments(_actor.Kind, _actor.SubjectId, "site", ["read", "missing"], ["missing"]);
+
+        // Assert
+        await Assert.That(replace).Throws<ArgumentException>();
+        var assignments = await management.GetAssignments(_actor.Kind, _actor.SubjectId);
+        await Assert.That(assignments.Keys.Single()).IsEqualTo(assigned);
+    }
+
     /// <summary>Verifies that assignment changes are visible to an already resolved evaluator.</summary>
     [Test]
     public async Task RevokeAssignment_ShouldRemoveDenial_WhenAnotherScopeAllowsTheAction()

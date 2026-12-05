@@ -383,20 +383,65 @@ internal sealed class EfPermissionManagement : IPermissionManagement
             if (role is null)
                 throw new ArgumentException(Messages.AssignedRoleNotFound, nameof(assignment));
 
-            database.Assignments.Add(new StoredAssignment
-            {
-                Id = assignmentId,
-                RoleId = role.Id,
-                ActorKind = assignment.ActorKind,
-                SubjectId = assignment.SubjectId,
-                ScopeId = assignment.ScopeId,
-                ValidFromUtc = assignment.ValidFrom?.UtcDateTime,
-                ValidUntilUtc = assignment.ValidUntil?.UtcDateTime
-            });
+            database.Assignments.Add(createStoredAssignment(assignmentId, role.Id, assignment));
             await database.SaveChangesAsync(cancellationToken);
             return assignmentId;
         }, cancellationToken);
     }
+
+    public Task SetPermanentRoleAssignments(string actorKind, string subjectId, string scopeId,
+        IEnumerable<string> managedRoleIds, IEnumerable<string> assignedRoleIds, CancellationToken cancellationToken = default)
+    {
+        validateStringKey(actorKind);
+        validateStringKey(subjectId);
+        validateStringKey(scopeId);
+        ArgumentNullException.ThrowIfNull(managedRoleIds);
+        ArgumentNullException.ThrowIfNull(assignedRoleIds);
+        var managed = managedRoleIds.ToHashSet(StringComparer.Ordinal);
+        foreach (var roleId in managed)
+            validateStringKey(roleId);
+        var desired = assignedRoleIds.ToHashSet(StringComparer.Ordinal);
+        if (!desired.IsSubsetOf(managed))
+            throw new ArgumentException(Messages.AssignmentsMustUseManagedRoles, nameof(assignedRoleIds));
+
+        return _database.InTransaction(async database =>
+        {
+            var roles = await database.Roles.Where(role => desired.Contains(role.Key)).ToListAsync(cancellationToken);
+            var desiredRoles = roles.Where(role => desired.Contains(role.Key)).ToDictionary(role => role.Key, StringComparer.Ordinal);
+            if (desiredRoles.Count != desired.Count)
+                throw new ArgumentException(Messages.AssignedRoleNotFound, nameof(assignedRoleIds));
+
+            var current = await database.Assignments.Include(assignment => assignment.Role)
+                .Where(assignment => assignment.ActorKind == actorKind && assignment.SubjectId == subjectId &&
+                    assignment.ScopeId == scopeId && assignment.ValidFromUtc == null && assignment.ValidUntilUtc == null &&
+                    managed.Contains(assignment.Role.Key))
+                .OrderBy(assignment => assignment.Id).ToListAsync(cancellationToken);
+            foreach (var assignment in current)
+            {
+                if (assignment.ActorKind == actorKind && assignment.SubjectId == subjectId &&
+                    assignment.ScopeId == scopeId && managed.Contains(assignment.Role.Key) &&
+                    !desiredRoles.Remove(assignment.Role.Key))
+                    database.Assignments.Remove(assignment);
+            }
+
+            foreach (var role in desiredRoles.Values)
+                database.Assignments.Add(createStoredAssignment(Guid.CreateVersion7(), role.Id,
+                    new RoleAssignment(role.Key, actorKind, subjectId, scopeId)));
+
+            return await database.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
+    }
+
+    private static StoredAssignment createStoredAssignment(Guid id, Guid roleId, RoleAssignment assignment) => new()
+    {
+        Id = id,
+        RoleId = roleId,
+        ActorKind = assignment.ActorKind,
+        SubjectId = assignment.SubjectId,
+        ScopeId = assignment.ScopeId,
+        ValidFromUtc = assignment.ValidFrom?.UtcDateTime,
+        ValidUntilUtc = assignment.ValidUntil?.UtcDateTime
+    };
 
     public async Task<IReadOnlyDictionary<Guid, RoleAssignment>> GetAssignments(string actorKind, string subjectId,
         CancellationToken cancellationToken = default)

@@ -76,4 +76,5 @@
   <data name="ApiScopeNameConflict" xml:space="preserve"><value>The API scope name conflicts with an existing name in this database.</value></data>
   <data name="RemoveBindingsBeforeDeletingScope" xml:space="preserve"><value>Remove the API scope bindings before deleting the scope.</value></data>
   <data name="RemoveBindingsBeforeDetachingActions" xml:space="preserve"><value>Remove the API scope bindings before detaching the actions.</value></data>
+  <data name="AssignmentsMustUseManagedRoles" xml:space="preserve"><value>Every assigned role must belong to the managed roles.</value></data>
 </root>

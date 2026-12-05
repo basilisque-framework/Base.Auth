@@ -33,6 +33,9 @@ public sealed class AuthServerOptions
     /// </summary>
     public string Audience { get; set; } = "";
 
+    /// <summary>Gets or sets whether to enable the client credentials grant. Defaults to true.</summary>
+    public bool EnableClientCredentials { get; set; } = true;
+
     /// <summary>
     /// Gets or sets whether to read API scope definitions from the runtime catalog. Defaults to false.
     /// </summary>

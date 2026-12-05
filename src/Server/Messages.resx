@@ -97,4 +97,6 @@
   <data name="ApiScopeUnavailable" xml:space="preserve"><value>A requested API scope is unavailable for this grant.</value></data>
   <data name="InvalidApiScopeOptions" xml:space="preserve"><value>Use either a dynamic API scope catalog or a static list with valid, unique scope names.</value></data>
   <data name="MissingApiScopeServices" xml:space="preserve"><value>API scopes require the following missing service registrations: {0}.</value></data>
+  <data name="ConflictingOidcClientRegistration" xml:space="preserve"><value>The existing OpenID Connect client has a different registration.</value></data>
+  <data name="InvalidOidcRedirectUri" xml:space="preserve"><value>Use an absolute HTTPS callback or an HTTP loopback IP callback for a public client.</value></data>
 </root>
