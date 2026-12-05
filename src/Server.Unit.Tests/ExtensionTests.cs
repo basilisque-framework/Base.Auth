@@ -14,9 +14,12 @@
    limitations under the License.
 */
 
+using Basilisque.Base.Auth.Authorization.Abstractions;
+using Basilisque.Base.Auth.Server.Configuration;
 using Basilisque.Base.Auth.Server.Extensions;
 using Basilisque.Base.Auth.Server.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Basilisque.Base.Auth.Server.Unit.Tests;
 
@@ -43,5 +46,31 @@ public sealed class ExtensionTests
         var resolved = provider.GetRequiredService<IServiceActorFactory>();
         // Assert
         await Assert.That(ReferenceEquals(mapper, resolved)).IsTrue();
+    }
+
+    /// <summary>Checks that scoped configurations name each required service that is missing.</summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AddBaseAuthServer_ShouldReportMissingScopeServices_WhenScopesAreRequired(bool dynamicScopes)
+    {
+        // Arrange
+        var services = new ServiceCollection();
+        services.AddBaseAuthServer(options =>
+        {
+            options.Issuer = new Uri("https://issuer.example/");
+            options.Audience = "api";
+            options.UseDynamicApiScopes = dynamicScopes;
+            if (!dynamicScopes)
+                options.StaticApiScopes.Add(new ApiScope("reports"));
+        },
+        options => options.AddEphemeralSigningKey().AddEphemeralEncryptionKey());
+        using var provider = services.BuildServiceProvider();
+        // Act
+        var validation = () => _ = provider.GetRequiredService<IOptions<AuthServerOptions>>().Value;
+        // Assert
+        var error = await Assert.That(validation).Throws<OptionsValidationException>();
+        var expectedNames = new[] { nameof(IApiScopeCatalog), nameof(IPermissionEvaluator), nameof(IPermissionScopeResolver) };
+        await Assert.That(expectedNames.All(name => error!.Message.Contains(name, StringComparison.Ordinal))).IsTrue();
     }
 }

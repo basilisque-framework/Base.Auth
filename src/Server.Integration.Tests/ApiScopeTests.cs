@@ -72,13 +72,13 @@ public sealed class ApiScopeTests
 
     /// <summary>Checks that the configured defaults take precedence over defaults stored for the bindings.</summary>
     [Test]
-    public async Task ExchangeAsync_ShouldUseFixedDefaults_WhenStaticScopesAreConfigured()
+    public async Task ExchangeAsync_ShouldUseFixedDefaults_WithoutSavingTheStaticScopeSeparately()
     {
         // Arrange
         await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true, dynamicApiScopes: false,
             configureServices: services => services.Configure<AuthServerOptions>(options =>
                 options.StaticApiScopes.Add(new ApiScope("reports-admin", isDefault: true))));
-        await configureScopes(environment);
+        await configureScopes(environment, saveAdminScope: false);
         // Act
         using var response = await environment.ExchangeAsync(environment.CreateAssertion());
         // Assert
@@ -86,6 +86,23 @@ public sealed class ApiScopeTests
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var token = new JsonWebToken(body.RootElement.GetProperty("access_token").GetString());
         await Assert.That(token.GetClaim("scope").Value).IsEqualTo("reports-admin");
+    }
+
+    /// <summary>Checks that management can find an object default after all actions override it.</summary>
+    [Test]
+    public async Task GetBindingsForScope_ShouldIncludeObjectDefault_WhenEveryActionOverridesIt()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true);
+        await configureScopes(environment);
+        await using var services = environment.CreateScope();
+        var management = services.ServiceProvider.GetRequiredService<IApiScopeManagement>();
+        await management.SetScopes("report", "run", ["reports-admin"]);
+        await management.SetScopes("folder", "run", ["reports"]);
+        // Act
+        var bindings = await management.GetBindingsForScope("reports");
+        // Assert
+        await Assert.That(bindings.ToHashSet().SetEquals([("report", null), ("folder", "run")])).IsTrue();
     }
 
     /// <summary>Checks that discovery publishes the static definitions when a dynamic store is also registered.</summary>
@@ -223,7 +240,7 @@ public sealed class ApiScopeTests
         return metadata.RootElement.GetProperty("scopes_supported").EnumerateArray().Select(scope => scope.GetString()!).ToArray();
     }
 
-    private static async Task configureScopes(ProtocolTestEnvironment environment)
+    private static async Task configureScopes(ProtocolTestEnvironment environment, bool saveAdminScope = true)
     {
         await using var services = environment.CreateScope();
         var provider = services.ServiceProvider;
@@ -235,7 +252,8 @@ public sealed class ApiScopeTests
         await scopes.SaveScope(new ApiScope("reports", isDefault: true));
         await scopes.SaveScope(new ApiScope("operations", isDefault: true));
         await scopes.SaveScope(new ApiScope("billing", isDefault: true));
-        await scopes.SaveScope(new ApiScope("reports-admin"));
+        if (saveAdminScope)
+            await scopes.SaveScope(new ApiScope("reports-admin"));
         await permissions.CreateObjectType(new PermissionObjectType("report-type", ["run", "manage", "archive"]));
         await permissions.CreateObject(new PermissionObject("folder", "report-type"));
         await permissions.CreateObject(new PermissionObject("report", "report-type", "folder"));

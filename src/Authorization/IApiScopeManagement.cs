@@ -27,6 +27,11 @@ public interface IApiScopeManagement
     /// <summary>Deletes a scope after its object and action bindings have been removed.</summary>
     Task<bool> DeleteScope(string name, CancellationToken cancellationToken = default);
 
+    /// <summary>Lists direct bindings to a scope, including overridden object defaults.</summary>
+    /// <returns>Object IDs and optional action IDs. A null action ID identifies an object default.</returns>
+    Task<IReadOnlyList<(string ObjectId, string? ActionId)>> GetBindingsForScope(string name,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Replaces all scope bindings for an action or the default bindings of an object.</summary>
     /// <param name="objectId">The permission object ID.</param>
     /// <param name="actionId">The action ID, or null for the object defaults.</param>

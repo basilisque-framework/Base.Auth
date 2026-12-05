@@ -19,24 +19,25 @@ using Microsoft.Extensions.Options;
 
 namespace Basilisque.Base.Auth.Server.Configuration;
 
-internal sealed class ApiScopeConfiguration
+internal sealed class ApiScopeConfiguration : IStaticApiScopeSource
 {
     private readonly bool _useDynamicScopes;
-    private readonly IReadOnlyList<ApiScope> _staticScopes;
 
     public ApiScopeConfiguration(IOptions<AuthServerOptions> options)
     {
         _useDynamicScopes = options.Value.UseDynamicApiScopes;
-        _staticScopes = Array.AsReadOnly(options.Value.StaticApiScopes.ToArray());
+        StaticScopes = Array.AsReadOnly(options.Value.StaticApiScopes.ToArray());
         PublishInDiscovery = options.Value.PublishApiScopesInDiscovery;
     }
 
-    internal bool AllowsUnscopedAccess => !_useDynamicScopes && _staticScopes.Count == 0;
+    internal bool AllowsUnscopedAccess => !_useDynamicScopes && StaticScopes.Count == 0;
+
+    public IReadOnlyList<ApiScope> StaticScopes { get; }
 
     internal bool PublishInDiscovery { get; }
 
     internal Task<IReadOnlyList<ApiScope>> GetScopes(IApiScopeCatalog? catalog, CancellationToken cancellationToken)
         => _useDynamicScopes
             ? catalog?.GetScopes(cancellationToken) ?? Task.FromResult<IReadOnlyList<ApiScope>>([])
-            : Task.FromResult(_staticScopes);
+            : Task.FromResult(StaticScopes);
 }

@@ -23,11 +23,13 @@ internal sealed class EfApiScopeCatalog : IApiScopeCatalog, IApiScopeManagement
 {
     private readonly IDbContextFactory<PermissionDbContext> _factory;
     private readonly PermissionDatabase _database;
+    private readonly IStaticApiScopeSource? _staticScopes;
 
-    public EfApiScopeCatalog(IDbContextFactory<PermissionDbContext> factory)
+    public EfApiScopeCatalog(IDbContextFactory<PermissionDbContext> factory, IStaticApiScopeSource? staticScopes = null)
     {
         _factory = factory;
         _database = new PermissionDatabase(factory);
+        _staticScopes = staticScopes;
     }
 
     public async Task<IReadOnlyList<ApiScope>> GetScopes(CancellationToken cancellationToken = default)
@@ -108,6 +110,25 @@ internal sealed class EfApiScopeCatalog : IApiScopeCatalog, IApiScopeManagement
         }, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<(string ObjectId, string? ActionId)>> GetBindingsForScope(string name,
+        CancellationToken cancellationToken = default)
+    {
+        _ = new ApiScope(name);
+        await using var database = await _factory.CreateDbContextAsync(cancellationToken);
+        var bindings = await database.ApiScopeBindings.AsNoTracking()
+            .Where(binding => binding.Scope.Name == name)
+            .Select(binding => new
+            {
+                ScopeName = binding.Scope.Name,
+                ObjectId = binding.Object.Key,
+                ActionId = database.Actions.Where(action => action.Id == binding.ActionId).Select(action => action.Key).FirstOrDefault()
+            })
+            .ToListAsync(cancellationToken);
+
+        return bindings.Where(binding => binding.ScopeName == name)
+            .Select(binding => (binding.ObjectId, binding.ActionId)).ToArray();
+    }
+
     public Task SetScopes(string objectId, string? actionId, IEnumerable<string> scopeNames, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(objectId);
@@ -130,10 +151,21 @@ internal sealed class EfApiScopeCatalog : IApiScopeCatalog, IApiScopeManagement
                 throw new ArgumentOutOfRangeException(nameof(actionId));
 
             var scopes = await database.ApiScopes.Where(scope => names.Contains(scope.Name)).ToListAsync(cancellationToken);
-            var desired = scopes.Where(scope => names.Contains(scope.Name)).Select(scope => scope.Id).ToHashSet();
-            if (desired.Count != names.Count)
+            if (scopes.Any(scope => !names.Contains(scope.Name)))
+                throw new InvalidOperationException(Messages.ApiScopeNameConflict);
+            var missing = names.Except(scopes.Select(scope => scope.Name), StringComparer.Ordinal).ToArray();
+            var staticNames = _staticScopes?.StaticScopes.Select(scope => scope.Name).ToHashSet(StringComparer.Ordinal);
+            if (missing.Any(name => staticNames?.Contains(name) != true))
                 throw new ArgumentOutOfRangeException(nameof(scopeNames));
 
+            foreach (var name in missing)
+            {
+                var scope = new StoredApiScope { Id = Guid.CreateVersion7(), Name = name };
+                database.ApiScopes.Add(scope);
+                scopes.Add(scope);
+            }
+
+            var desired = scopes.Select(scope => scope.Id).ToHashSet();
             var existing = item.ApiScopeBindings.Where(binding => binding.ActionId == targetAction?.Id).ToArray();
             database.ApiScopeBindings.RemoveRange(existing.Where(binding => !desired.Contains(binding.ScopeId)));
             desired.ExceptWith(existing.Select(binding => binding.ScopeId));

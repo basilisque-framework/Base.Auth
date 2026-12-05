@@ -42,6 +42,9 @@ internal static class Messages
     internal static string InvalidAuthServerOptions => get(nameof(InvalidAuthServerOptions));
     internal static string InvalidApiScopeOptions => get(nameof(InvalidApiScopeOptions));
 
+    internal static string MissingApiScopeServices(string services)
+        => string.Format(CultureInfo.CurrentCulture, get(nameof(MissingApiScopeServices)), services);
+
     internal static string InvalidProductIdentityMetadata => get(nameof(InvalidProductIdentityMetadata));
 
     internal static string InvalidPublicKeyCount => get(nameof(InvalidPublicKeyCount));

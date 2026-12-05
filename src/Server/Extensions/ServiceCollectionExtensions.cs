@@ -15,6 +15,7 @@
 */
 
 using Basilisque.Base.Auth.Abstractions.Identity;
+using Basilisque.Base.Auth.Authorization.Abstractions;
 using Basilisque.Base.Auth.Server.ClientAuth;
 using Basilisque.Base.Auth.Server.Configuration;
 using Basilisque.Base.Auth.Server.Identity;
@@ -50,6 +51,7 @@ public static class ServiceCollectionExtensions
             services.TryAddScoped<IMachineClientRegistry, MachineClientRegistry>();
             services.TryAddScoped<IServiceActorFactory, RegisteredServiceActorFactory>();
             services.TryAddSingleton<ApiScopeConfiguration>();
+            services.AddSingleton<IStaticApiScopeSource>(provider => provider.GetRequiredService<ApiScopeConfiguration>());
             services.TryAddScoped<ApiScopeGrantService>();
             services.TryAddSingleton<IStringLocalizer<AuthProtocolMessages>, AuthProtocolMessageLocalizer>();
             services.AddOpenIddict().AddServer(options =>

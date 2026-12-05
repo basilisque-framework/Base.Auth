@@ -112,10 +112,11 @@ Choose the API scope mode when configuring `AddBaseAuthServer`:
   An OpenID Connect login can still complete without granting product API access.
 
 The EF store registers `IApiScopeCatalog` and `IApiScopeManagement`. Trusted
-application code can manage the catalog and bindings. In static mode, only the
-configured definitions are available for token issuance. With the EF store,
-provision the same names using `SaveScope` before assigning bindings to them.
-The static configuration determines which scopes are defaults in this mode.
+application code can manage the catalog and bindings. In static mode, the server
+configuration supplies the names and defaults. Set bindings directly with
+`SetScopes`. The EF store creates any missing configured scope entries when they
+are first bound. In dynamic mode, use `SaveScope` to define a name and its default
+status before binding it.
 The API scope name is case-sensitive and must be distinct under the database collation.
 Base.Auth reserves the OpenID Connect names `openid`, `profile`, `email`, `address`,
 `phone`, and `offline_access` for their protocol purposes.
@@ -148,6 +149,8 @@ the default bindings for that object. An action's explicit bindings replace thos
 defaults for that action. Several bindings at the same level are alternatives.
 Scope bindings belong to the object itself. Permission rules can still be inherited
 from its ancestors. Register the target action on the object's permission type.
+Use `GetBindingsForScope` to list the directly stored object and action bindings
+before deleting a scope. The list includes overridden object defaults.
 
 When issuing a token, Base.Auth checks the requested scopes against the actor's
 effective permissions. A scope is eligible if the actor can perform at least one
@@ -168,7 +171,8 @@ product's scope policy.
 
 A product with its own permission implementation can supply `IApiScopeCatalog`,
 `IPermissionScopeResolver`, and `IPermissionEvaluator` through DI without the EF
-permission store.
+permission store. The server validates these registrations at startup whenever
+dynamic scopes or a nonempty static list are configured.
 
 Assignment bounds are stored in UTC `ValidFromUtc` and `ValidUntilUtc` columns.
 The provider uses `datetime2` on SQL Server, `timestamp with time zone` on

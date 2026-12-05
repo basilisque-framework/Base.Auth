@@ -14,12 +14,24 @@
    limitations under the License.
 */
 
+using Basilisque.Base.Auth.Authorization.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace Basilisque.Base.Auth.Server.Configuration;
 
 internal sealed class AuthServerOptionsValidator : IValidateOptions<AuthServerOptions>
 {
+    private static readonly Type[] RequiredScopeServices =
+        [typeof(IApiScopeCatalog), typeof(IPermissionEvaluator), typeof(IPermissionScopeResolver)];
+
+    private readonly IServiceProviderIsService _services;
+
+    public AuthServerOptionsValidator(IServiceProviderIsService services)
+    {
+        _services = services;
+    }
+
     public ValidateOptionsResult Validate(string? name, AuthServerOptions options)
     {
         if (name != Options.DefaultName)
@@ -33,6 +45,13 @@ internal sealed class AuthServerOptionsValidator : IValidateOptions<AuthServerOp
             return ValidateOptionsResult.Fail(Messages.InvalidApiScopeOptions);
         }
 
-        return ValidateOptionsResult.Success;
+        if (!options.UseDynamicApiScopes && options.StaticApiScopes.Count == 0)
+            return ValidateOptionsResult.Success;
+
+        var missing = RequiredScopeServices.Where(service => !_services.IsService(service))
+            .Select(service => service.Name).ToArray();
+        return missing.Length == 0
+            ? ValidateOptionsResult.Success
+            : ValidateOptionsResult.Fail(Messages.MissingApiScopeServices(string.Join(", ", missing)));
     }
 }
