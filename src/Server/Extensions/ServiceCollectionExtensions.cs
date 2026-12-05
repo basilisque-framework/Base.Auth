@@ -49,6 +49,7 @@ public static class ServiceCollectionExtensions
             services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AuthServerOptions>, AuthServerOptionsValidator>());
             services.TryAddScoped<IMachineClientRegistry, MachineClientRegistry>();
             services.TryAddScoped<IServiceActorFactory, RegisteredServiceActorFactory>();
+            services.TryAddSingleton<ApiScopeConfiguration>();
             services.TryAddScoped<ApiScopeGrantService>();
             services.TryAddSingleton<IStringLocalizer<AuthProtocolMessages>, AuthProtocolMessageLocalizer>();
             services.AddOpenIddict().AddServer(options =>

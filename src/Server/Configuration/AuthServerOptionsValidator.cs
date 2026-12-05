@@ -21,6 +21,18 @@ namespace Basilisque.Base.Auth.Server.Configuration;
 internal sealed class AuthServerOptionsValidator : IValidateOptions<AuthServerOptions>
 {
     public ValidateOptionsResult Validate(string? name, AuthServerOptions options)
-        => name != Options.DefaultName ? ValidateOptionsResult.Skip : options.IsValid()
-            ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(Messages.InvalidAuthServerOptions);
+    {
+        if (name != Options.DefaultName)
+            return ValidateOptionsResult.Skip;
+        if (!options.IsValid())
+            return ValidateOptionsResult.Fail(Messages.InvalidAuthServerOptions);
+        if (options.UseDynamicApiScopes && options.StaticApiScopes.Count != 0 ||
+            options.StaticApiScopes.Any(scope => scope is null) ||
+            options.StaticApiScopes.DistinctBy(scope => scope.Name, StringComparer.Ordinal).Count() != options.StaticApiScopes.Count)
+        {
+            return ValidateOptionsResult.Fail(Messages.InvalidApiScopeOptions);
+        }
+
+        return ValidateOptionsResult.Success;
+    }
 }

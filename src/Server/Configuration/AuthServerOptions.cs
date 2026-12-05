@@ -14,6 +14,8 @@
    limitations under the License.
 */
 
+using Basilisque.Base.Auth.Authorization.Abstractions;
+
 namespace Basilisque.Base.Auth.Server.Configuration;
 
 /// <summary>
@@ -32,7 +34,18 @@ public sealed class AuthServerOptions
     public string Audience { get; set; } = "";
 
     /// <summary>
-    /// Gets or sets whether to publish custom API scope names from the catalog in discovery metadata. Defaults to true.
+    /// Gets or sets whether to read API scope definitions from the runtime catalog. Defaults to false.
+    /// </summary>
+    public bool UseDynamicApiScopes { get; set; }
+
+    /// <summary>
+    /// Gets the fixed API scope definitions used when dynamic scopes are disabled.
+    /// An empty list permits API access without a custom scope.
+    /// </summary>
+    public ICollection<ApiScope> StaticApiScopes { get; } = [];
+
+    /// <summary>
+    /// Gets or sets whether to publish custom API scope names in discovery metadata. Defaults to true.
     /// </summary>
     public bool PublishApiScopesInDiscovery { get; set; } = true;
 

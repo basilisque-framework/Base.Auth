@@ -16,6 +16,7 @@
 
 using Basilisque.Base.Auth.Abstractions.Identity;
 using Basilisque.Base.Auth.Authorization.Abstractions;
+using Basilisque.Base.Auth.Server.Configuration;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
@@ -27,15 +28,18 @@ internal sealed class ApiScopeGrantService
 {
     private readonly IOpenIddictApplicationManager _applications;
     private readonly IOptionsMonitor<OpenIddictServerOptions> _protocol;
+    private readonly ApiScopeConfiguration _configuration;
     private readonly IApiScopeCatalog? _catalog;
     private readonly IPermissionEvaluator? _permissions;
     private readonly IPermissionScopeResolver? _resolver;
 
     public ApiScopeGrantService(IOpenIddictApplicationManager applications, IOptionsMonitor<OpenIddictServerOptions> protocol,
+        ApiScopeConfiguration configuration,
         IApiScopeCatalog? catalog = null, IPermissionEvaluator? permissions = null, IPermissionScopeResolver? resolver = null)
     {
         _applications = applications;
         _protocol = protocol;
+        _configuration = configuration;
         _catalog = catalog;
         _permissions = permissions;
         _resolver = resolver;
@@ -44,10 +48,10 @@ internal sealed class ApiScopeGrantService
     public async Task<IReadOnlySet<string>?> GetMachineGrant(Actor actor, IReadOnlyCollection<string> requested,
         CancellationToken cancellationToken)
     {
-        var catalog = await getScopes(cancellationToken);
-        if (requested.Count == 0 && catalog.Count == 0)
+        if (requested.Count == 0 && _configuration.AllowsUnscopedAccess)
             return new HashSet<string>(StringComparer.Ordinal);
 
+        var catalog = await _configuration.GetScopes(_catalog, cancellationToken);
         var candidates = requested.Count == 0
             ? catalog.Where(scope => scope.IsDefault).Select(scope => scope.Name).ToHashSet(StringComparer.Ordinal)
             : requested.ToHashSet(StringComparer.Ordinal);
@@ -62,7 +66,7 @@ internal sealed class ApiScopeGrantService
     public async Task<bool?> GetUserApiGrant(Actor actor, object application, IReadOnlyCollection<string> requested,
         CancellationToken cancellationToken)
     {
-        var catalog = await getScopes(cancellationToken);
+        var catalog = await _configuration.GetScopes(_catalog, cancellationToken);
         var known = catalog.Select(scope => scope.Name).ToHashSet(StringComparer.Ordinal);
         var candidates = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in requested)
@@ -81,16 +85,13 @@ internal sealed class ApiScopeGrantService
 
         if (candidates.Count == 0)
         {
-            return catalog.Count == 0 && requested.Contains(Scopes.OpenId, StringComparer.Ordinal) &&
+            return _configuration.AllowsUnscopedAccess && requested.Contains(Scopes.OpenId, StringComparer.Ordinal) &&
                 await _applications.HasPermissionAsync(application, BaseAuthClientPermissions.UnscopedApiAccess, cancellationToken);
         }
 
         var allowed = await getEffectiveScopes(actor, candidates, cancellationToken);
         return candidates.SetEquals(allowed) ? true : null;
     }
-
-    private Task<IReadOnlyList<ApiScope>> getScopes(CancellationToken cancellationToken)
-        => _catalog?.GetScopes(cancellationToken) ?? Task.FromResult<IReadOnlyList<ApiScope>>([]);
 
     private async Task<HashSet<string>> getEffectiveScopes(Actor actor, IReadOnlySet<string> candidates, CancellationToken cancellationToken)
     {

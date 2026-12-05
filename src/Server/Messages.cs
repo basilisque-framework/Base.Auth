@@ -40,6 +40,7 @@ internal static class Messages
     internal static string HttpsAuthorityRequired => get(nameof(HttpsAuthorityRequired));
 
     internal static string InvalidAuthServerOptions => get(nameof(InvalidAuthServerOptions));
+    internal static string InvalidApiScopeOptions => get(nameof(InvalidApiScopeOptions));
 
     internal static string InvalidProductIdentityMetadata => get(nameof(InvalidProductIdentityMetadata));
 

@@ -58,12 +58,12 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
     internal HttpClient Http = null!;
 
     internal static async Task<ProtocolTestEnvironment> CreateAsync(bool localUsers = false, string? machineContextId = ContextId,
-        Action<IServiceCollection>? configureServices = null, bool apiScopes = false)
+        Action<IServiceCollection>? configureServices = null, bool apiScopes = false, bool? dynamicApiScopes = null)
     {
         var environment = new ProtocolTestEnvironment();
         try
         {
-            await environment.initializeAsync(localUsers, machineContextId, configureServices, apiScopes);
+            await environment.initializeAsync(localUsers, machineContextId, configureServices, apiScopes, dynamicApiScopes ?? apiScopes);
             return environment;
         }
         catch
@@ -73,7 +73,8 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
         }
     }
 
-    private async Task initializeAsync(bool localUsers, string? machineContextId, Action<IServiceCollection>? configureServices, bool apiScopes)
+    private async Task initializeAsync(bool localUsers, string? machineContextId, Action<IServiceCollection>? configureServices,
+        bool apiScopes, bool dynamicApiScopes)
     {
         Directory.CreateDirectory(_directory);
         var builder = WebApplication.CreateBuilder();
@@ -90,6 +91,7 @@ internal sealed class ProtocolTestEnvironment : IAsyncDisposable
         {
             options.Issuer = Issuer;
             options.Audience = Audience;
+            options.UseDynamicApiScopes = dynamicApiScopes;
         },
             options => options.AddSigningKey(new RsaSecurityKey(_serverKey) { KeyId = "server-key" }).AddEphemeralEncryptionKey());
         builder.Services.AddBaseAuthLocalApi(Audience);

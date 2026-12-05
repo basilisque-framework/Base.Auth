@@ -48,8 +48,9 @@ have a maximum five-minute lifetime, and can be accepted once per client. The da
 enforces uniqueness across concurrent requests and server instances. A replay-store
 failure blocks token issuance.
 
-The default access token lifetime is five minutes. A product without custom API scopes
-issues audience-restricted access tokens without a scope parameter in the request.
+The default access token lifetime is five minutes. In static mode with an empty
+API scope list, the server issues audience-restricted access tokens on requests
+without a scope parameter.
 Products can opt in to [API scopes](authorization.md#optional-api-scopes) to restrict
 tokens to modules or actions. Application code enforces resource-specific permissions.
 Access tokens are signed, readable JWTs. Keep secrets out of their claims.

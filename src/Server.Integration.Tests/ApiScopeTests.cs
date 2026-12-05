@@ -32,6 +32,77 @@ namespace Basilisque.Base.Auth.Server.Integration.Tests;
 [Category("Integration")]
 public sealed class ApiScopeTests
 {
+    /// <summary>Checks that a dynamic server requires a permitted scope even if its catalog is empty.</summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ExchangeAsync_ShouldRejectUnspecifiedScope_WhenDynamicCatalogIsEmpty(bool deletedLastScope)
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true);
+        if (deletedLastScope)
+        {
+            await using var services = environment.CreateScope();
+            var catalog = services.ServiceProvider.GetRequiredService<IApiScopeManagement>();
+            await catalog.SaveScope(new ApiScope("reports", isDefault: true));
+            await catalog.DeleteScope("reports");
+        }
+        // Act
+        using var response = await environment.ExchangeAsync(environment.CreateAssertion());
+        // Assert
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        await Assert.That(body.RootElement.GetProperty("error").GetString()).IsEqualTo("invalid_scope");
+    }
+
+    /// <summary>Checks that stored definitions do not activate scopes in the static configuration.</summary>
+    [Test]
+    public async Task ExchangeAsync_ShouldIssueUnscopedToken_WhenStaticScopeListIsEmpty()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true, dynamicApiScopes: false);
+        await configureScopes(environment);
+        // Act
+        using var response = await environment.ExchangeAsync(environment.CreateAssertion());
+        // Assert
+        response.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var token = new JsonWebToken(body.RootElement.GetProperty("access_token").GetString());
+        await Assert.That(token.TryGetClaim("scope", out _)).IsFalse();
+    }
+
+    /// <summary>Checks that the configured defaults take precedence over defaults stored for the bindings.</summary>
+    [Test]
+    public async Task ExchangeAsync_ShouldUseFixedDefaults_WhenStaticScopesAreConfigured()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true, dynamicApiScopes: false,
+            configureServices: services => services.Configure<AuthServerOptions>(options =>
+                options.StaticApiScopes.Add(new ApiScope("reports-admin", isDefault: true))));
+        await configureScopes(environment);
+        // Act
+        using var response = await environment.ExchangeAsync(environment.CreateAssertion());
+        // Assert
+        response.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var token = new JsonWebToken(body.RootElement.GetProperty("access_token").GetString());
+        await Assert.That(token.GetClaim("scope").Value).IsEqualTo("reports-admin");
+    }
+
+    /// <summary>Checks that discovery publishes the static definitions when a dynamic store is also registered.</summary>
+    [Test]
+    public async Task Discovery_ShouldAdvertiseFixedScopes_WhenStaticScopesAreConfigured()
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(apiScopes: true, dynamicApiScopes: false,
+            configureServices: services => services.Configure<AuthServerOptions>(options =>
+                options.StaticApiScopes.Add(new ApiScope("fixed"))));
+        await configureScopes(environment);
+        // Act
+        var scopes = await getDiscoveryScopes(environment);
+        // Assert
+        await Assert.That(string.Join(' ', scopes.Order(StringComparer.Ordinal))).IsEqualTo("fixed openid");
+    }
+
     /// <summary>Checks that discovery uses the catalog for custom scopes and preserves protocol scopes.</summary>
     [Test]
     [Arguments(true, "openid profile reports")]

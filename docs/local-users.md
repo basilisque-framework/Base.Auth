@@ -88,7 +88,7 @@ Pass `--context demo-installation` to `--create-user` to assign an application c
 Configure your OIDC client as a public client with authority `https://localhost:7443/`,
 client ID `desktop-demo`, the registered redirect URI, response type `code`, S256 PKCE,
 and scope `openid`. The sample registration grants `BaseAuthClientPermissions.UnscopedApiAccess`
-so the server can issue an access token for the API without custom API scopes.
+so the server can issue an access token for the API with an empty static API scope list.
 The client opens the system browser and handles the callback
 at the registered redirect URI. Use the resulting access token to call
 `https://localhost:7443/api/me`. The M2M sample client uses its separate client registration

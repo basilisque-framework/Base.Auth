@@ -95,4 +95,5 @@
   <data name="PasswordChangeRequiresPassword" xml:space="preserve"><value>This account must already have a password.</value></data>
   <data name="PasswordMustDiffer" xml:space="preserve"><value>Choose a password that differs from your current password.</value></data>
   <data name="ApiScopeUnavailable" xml:space="preserve"><value>A requested API scope is unavailable for this grant.</value></data>
+  <data name="InvalidApiScopeOptions" xml:space="preserve"><value>Use either a dynamic API scope catalog or a static list with valid, unique scope names.</value></data>
 </root>

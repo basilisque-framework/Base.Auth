@@ -114,14 +114,17 @@ public sealed class LocalUserTests
             .IsEqualTo(expected ? null : Errors.InvalidScope);
     }
 
-    /// <summary>Checks that OpenID Connect login does not implicitly grant a configured API default.</summary>
+    /// <summary>Checks that OpenID Connect login does not implicitly grant API access with dynamic scopes.</summary>
     [Test]
-    public async Task ExchangeCodeAsync_ShouldOmitApiAudience_WhenOnlyOpenIdIsRequested()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ExchangeCodeAsync_ShouldOmitApiAudience_WhenOnlyOpenIdIsRequested(bool configureDefaultScope)
     {
         // Arrange
         await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true, apiScopes: true);
         var userId = await provisionAsync(environment, apiScope: "reports");
-        await configureReportScope(environment, userId);
+        if (configureDefaultScope)
+            await configureReportScope(environment, userId);
         var code = await authorizeAsync(environment);
         // Act
         using var response = await exchangeAsync(environment, code, Verifier);

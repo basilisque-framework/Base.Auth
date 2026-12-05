@@ -101,17 +101,30 @@ Resolving diagnostics requires one of these two implementations.
 
 ## Optional API scopes
 
-The EF store registers `IApiScopeCatalog` and `IApiScopeManagement`.
-A product can create scopes and bindings at runtime from trusted application code.
+Choose the API scope mode when configuring `AddBaseAuthServer`:
+
+- By default, `StaticApiScopes` defines the supported names and defaults. An empty
+  list permits API access tokens without a custom scope. Add fixed scopes with
+  `options.StaticApiScopes.Add(new ApiScope("reports", isDefault: true))`.
+- Set `options.UseDynamicApiScopes = true` to read names and defaults from
+  `IApiScopeCatalog` at runtime. Leave `StaticApiScopes` empty in this mode. While
+  the catalog is empty, the server issues no access tokens for the product API.
+  An OpenID Connect login can still complete without granting product API access.
+
+The EF store registers `IApiScopeCatalog` and `IApiScopeManagement`. Trusted
+application code can manage the catalog and bindings. In static mode, only the
+configured definitions are available for token issuance. With the EF store,
+provision the same names using `SaveScope` before assigning bindings to them.
+The static configuration determines which scopes are defaults in this mode.
 The API scope name is case-sensitive and must be distinct under the database collation.
 Base.Auth reserves the OpenID Connect names `openid`, `profile`, `email`, `address`,
 `phone`, and `offline_access` for their protocol purposes.
 
-OpenID Connect discovery publishes custom names from `IApiScopeCatalog` as
+OpenID Connect discovery publishes custom names from the selected scope source as
 `scopes_supported`. Configured OpenID Connect protocol scopes are also advertised.
 Set `AuthServerOptions.PublishApiScopesInDiscovery` to `false` to omit custom names.
 This setting only affects discovery metadata. The token endpoint still uses the
-catalog and the caller's effective permissions.
+configured scope source and the caller's effective permissions.
 
 For an application with a single business scope, register a resolver using that
 scope ID. For an organization tree, implement `IPermissionScopeResolver` to resolve
@@ -125,7 +138,7 @@ using Basilisque.Base.Auth.Authorization.Abstractions;
 builder.Services.AddSingleton<IPermissionScopeResolver>(
     new ApplicationPermissionScopeResolver("~"));
 
-// From trusted application code, after creating the permission object:
+// In trusted application code, after creating the permission object:
 await apiScopes.SaveScope(new ApiScope("reports", isDefault: true), cancellationToken);
 await apiScopes.SetScopes(reportId, "run", ["reports"], cancellationToken);
 ```
@@ -140,9 +153,9 @@ When issuing a token, Base.Auth checks the requested scopes against the actor's
 effective permissions. A scope is eligible if the actor can perform at least one
 action bound to it in an applicable business context. A machine client requesting
 specific scopes must qualify for all of them. A new machine-client request without
-a scope receives all eligible defaults. With a nonempty catalog and no eligible
-defaults, the request fails with `invalid_scope`. A product with no custom scopes
-can issue a scope-free API access token.
+a scope receives all eligible defaults. If scopes are required and no default is
+eligible, the request fails with `invalid_scope`. Scope-free API access tokens are
+available only with an empty static scope list.
 
 For a scoped dynamic endpoint, call
 `context.User.HasRequiredApiScope(catalog, objectId, actionId, cancellationToken)`

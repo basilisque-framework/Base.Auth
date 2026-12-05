@@ -16,29 +16,28 @@
 
 using Basilisque.Base.Auth.Authorization.Abstractions;
 using Basilisque.Base.Auth.Server.Configuration;
-using Microsoft.Extensions.Options;
 using OpenIddict.Server;
 
 namespace Basilisque.Base.Auth.Server.ClientAuth;
 
 internal sealed class ApiScopeDiscoveryHandler : IOpenIddictServerHandler<OpenIddictServerEvents.HandleConfigurationRequestContext>
 {
-    private readonly IOptions<AuthServerOptions> _options;
+    private readonly ApiScopeConfiguration _configuration;
     private readonly IApiScopeCatalog? _catalog;
 
-    public ApiScopeDiscoveryHandler(IOptions<AuthServerOptions> options, IApiScopeCatalog? catalog = null)
+    public ApiScopeDiscoveryHandler(ApiScopeConfiguration configuration, IApiScopeCatalog? catalog = null)
     {
-        _options = options;
+        _configuration = configuration;
         _catalog = catalog;
     }
 
     public async ValueTask HandleAsync(OpenIddictServerEvents.HandleConfigurationRequestContext context)
     {
         context.Scopes.ExceptWith(context.Scopes.Where(scope => !ApiScope.IsReserved(scope)).ToArray());
-        if (!_options.Value.PublishApiScopesInDiscovery || _catalog is null)
+        if (!_configuration.PublishInDiscovery)
             return;
 
-        var scopes = await _catalog.GetScopes(context.CancellationToken);
+        var scopes = await _configuration.GetScopes(_catalog, context.CancellationToken);
         context.Scopes.UnionWith(scopes.Select(scope => scope.Name));
     }
 }
