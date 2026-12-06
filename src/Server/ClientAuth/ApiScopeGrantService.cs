@@ -73,13 +73,19 @@ internal sealed class ApiScopeGrantService
         {
             if (name == Scopes.OpenId)
                 continue;
+            if (name == Scopes.OfflineAccess)
+            {
+                if (!_protocol.CurrentValue.GrantTypes.Contains(GrantTypes.RefreshToken) ||
+                    !await _applications.HasPermissionAsync(application, Permissions.GrantTypes.RefreshToken, cancellationToken))
+                    return null;
+                continue;
+            }
             if (known.Contains(name))
                 candidates.Add(name);
             else if (!ApiScope.IsReserved(name) || !_protocol.CurrentValue.Scopes.Contains(name))
                 return null;
 
-            if (name != Scopes.OfflineAccess &&
-                !await _applications.HasPermissionAsync(application, Permissions.Prefixes.Scope + name, cancellationToken))
+            if (!await _applications.HasPermissionAsync(application, Permissions.Prefixes.Scope + name, cancellationToken))
                 return null;
         }
 

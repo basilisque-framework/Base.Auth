@@ -22,10 +22,12 @@ public interface IOidcClientRegistry
     /// <summary>Registers a confidential web client with an HTTPS callback and a server-held secret.</summary>
     /// <remarks>An identical registration is accepted. Changes require explicit administration.</remarks>
     ValueTask RegisterWebClientAsync(string clientId, Uri redirectUri, string clientSecret,
-        IEnumerable<string>? apiScopes = null, bool allowUnscopedApiAccess = false, CancellationToken cancellationToken = default);
+        IEnumerable<string>? apiScopes = null, bool allowUnscopedApiAccess = false, CancellationToken cancellationToken = default,
+        bool allowRefreshTokens = false);
 
     /// <summary>Registers a public browser client with an HTTPS callback or a native client with an HTTP loopback callback.</summary>
     /// <remarks>Use an IP literal for loopback callbacks. An identical registration is accepted.</remarks>
     ValueTask RegisterPublicClientAsync(string clientId, Uri redirectUri,
-        IEnumerable<string>? apiScopes = null, bool allowUnscopedApiAccess = false, CancellationToken cancellationToken = default);
+        IEnumerable<string>? apiScopes = null, bool allowUnscopedApiAccess = false, CancellationToken cancellationToken = default,
+        bool allowRefreshTokens = false);
 }

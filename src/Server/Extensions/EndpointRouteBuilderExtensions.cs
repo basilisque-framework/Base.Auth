@@ -40,7 +40,7 @@ public static class EndpointRouteBuilderExtensions
     extension(IEndpointRouteBuilder endpoints)
     {
         /// <summary>
-        /// Maps the token endpoint for client credentials and, when enabled, local user authorization codes.
+        /// Maps the token endpoint for client credentials, local user authorization codes and user refresh tokens.
         /// Requires UseAuthentication in the ASP.NET pipeline.
         /// </summary>
         public IEndpointConventionBuilder MapBaseAuthTokenEndpoint()
@@ -50,9 +50,9 @@ public static class EndpointRouteBuilderExtensions
             return endpoints.MapPost(settings.TokenEndpointPath, async (HttpContext context, IServiceActorFactory actors, ApiScopeGrantService scopes) =>
             {
                 var request = context.GetOpenIddictServerRequest() ?? throw new InvalidOperationException(Messages.RequestNotProcessedByServerMiddleware);
-                if (request.IsAuthorizationCodeGrantType())
+                if (request.IsAuthorizationCodeGrantType() || (settings.EnableUserRefreshTokens && request.IsRefreshTokenGrantType()))
                 {
-                    return await LocalUserEndpointRouteBuilderExtensions.ExchangeCodeAsync(context,
+                    return await LocalUserEndpointRouteBuilderExtensions.ExchangeUserTokenAsync(context, request,
                         context.RequestServices.GetRequiredService<SignInManager<LocalUser>>(),
                         context.RequestServices.GetRequiredService<ILocalUserAdmission>(),
                         context.RequestServices.GetRequiredService<IOpenIddictApplicationManager>(), scopes,

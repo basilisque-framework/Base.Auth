@@ -150,7 +150,7 @@ public static class LocalUserEndpointRouteBuilderExtensions
         return Results.SignIn(principal, authenticationScheme: ProtocolScheme);
     }
 
-    internal static async Task<IResult> ExchangeCodeAsync(HttpContext context, SignInManager<LocalUser> signIn,
+    internal static async Task<IResult> ExchangeUserTokenAsync(HttpContext context, OpenIddictRequest request, SignInManager<LocalUser> signIn,
         ILocalUserAdmission admission, IOpenIddictApplicationManager applications, ApiScopeGrantService scopes,
         IStringLocalizer<AuthProtocolMessages> localizer)
     {
@@ -161,7 +161,8 @@ public static class LocalUserEndpointRouteBuilderExtensions
             principal.GetClaim(Claims.Subject) is not { } subject ||
             principal.GetClaim(LocalAccountIdClaim) is not { } accountId)
         {
-            return protocolError(Errors.InvalidGrant, localizer, AuthProtocolMessages.InvalidAuthorizationCode);
+            return protocolError(Errors.InvalidGrant, localizer, request.IsRefreshTokenGrantType()
+                ? AuthProtocolMessages.InvalidRefreshToken : AuthProtocolMessages.InvalidAuthorizationCode);
         }
 
         var user = await signIn.UserManager.FindByIdAsync(accountId);
@@ -176,12 +177,24 @@ public static class LocalUserEndpointRouteBuilderExtensions
             return protocolError(Errors.InvalidGrant, localizer, AuthProtocolMessages.AccountNoLongerAuthorized);
         }
 
-        var request = context.GetOpenIddictServerRequest()!;
         var application = await applications.FindByClientIdAsync(request.ClientId!, context.RequestAborted);
         var apiGrant = application is null ? null :
             await scopes.GetUserApiGrant(actor, application, principal.GetScopes(), context.RequestAborted);
         if (apiGrant is null || (!apiGrant.Value && !principal.GetResources().IsEmpty))
             return protocolError(Errors.InvalidGrant, localizer, AuthProtocolMessages.ApiScopeUnavailable);
+
+        if (request.IsRefreshTokenGrantType())
+        {
+            if (!principal.HasScope(Scopes.OfflineAccess))
+                return protocolError(Errors.InvalidGrant, localizer, AuthProtocolMessages.InvalidRefreshToken);
+
+            var requested = request.GetScopes();
+            if (!requested.IsEmpty && !principal.GetResources().IsEmpty &&
+                await scopes.GetUserApiGrant(actor, application!, requested, context.RequestAborted) is not true)
+            {
+                return protocolError(Errors.InvalidScope, localizer, AuthProtocolMessages.ApiScopeUnavailable);
+            }
+        }
 
         return Results.SignIn(principal, authenticationScheme: ProtocolScheme);
     }

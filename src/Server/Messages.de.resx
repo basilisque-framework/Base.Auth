@@ -99,4 +99,6 @@
   <data name="MissingApiScopeServices" xml:space="preserve"><value>Für API-Scopes fehlen die folgenden Dienstregistrierungen: {0}.</value></data>
   <data name="ConflictingOidcClientRegistration" xml:space="preserve"><value>Für den OpenID-Connect-Client ist bereits eine andere Registrierung vorhanden.</value></data>
   <data name="InvalidOidcRedirectUri" xml:space="preserve"><value>Verwenden Sie eine absolute HTTPS-Rückrufadresse oder für einen öffentlichen Client eine HTTP-Rückrufadresse mit Loopback-IP.</value></data>
+  <data name="InvalidRefreshToken" xml:space="preserve"><value>Das Refresh-Token ist nicht mehr gültig.</value></data>
+  <data name="RefreshTokenStorageRequired" xml:space="preserve"><value>Refresh-Tokens für Benutzer erfordern den Authorization-Code-Flow und einen dauerhaften Speicher für Tokens und Autorisierungen.</value></data>
 </root>

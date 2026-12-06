@@ -113,9 +113,9 @@ dotnet run --project samples/MachineService -f net10.0 -- --enable-user reader@e
 ```
 
 The password reset command also reads `BASE_AUTH_LOCAL_USER_PASSWORD`. Disabling an
-account blocks sign-in and authorization code exchange. Already issued access tokens
-remain valid until expiry. The local user flow uses short-lived access tokens and a
-browser session for repeat authorization. It does not issue refresh tokens.
+account blocks sign-in, authorization code exchange and refresh. Already issued
+access tokens can remain valid until expiry. The local user flow uses short-lived
+access tokens and can reuse the browser session for repeat authorization.
 
 ### Register OpenID Connect clients from application code
 
@@ -137,6 +137,31 @@ that should receive API tokens. Repeating the same registration is safe.
 Use explicit administration for changes such as secret rotation.
 Set `AuthServerOptions.EnableClientCredentials = false` on a server that only
 accepts user sign-in flows.
+
+### Enable user refresh tokens
+
+Set `AuthServerOptions.EnableUserRefreshTokens = true` and pass
+`allowRefreshTokens: true` when registering each approved first-party OIDC
+client. This registration is the server-side approval for offline access.
+For an existing registration, change its refresh grant permission using explicit
+administration. The client requests `offline_access` alongside `openid` and any
+required API scopes in its authorization-code request. Refresh tokens require
+persistent OpenIddict token and authorization storage. The existing Base.Auth
+authentication schema already contains these tables.
+
+Exchange the refresh token at the token endpoint with `grant_type=refresh_token`
+and the registered client ID. A confidential client also authenticates. Each
+successful exchange replaces the token. Reuse invalidates the refresh token
+family, so clients should serialize refresh requests for a session, store the
+replacement and start a fresh sign-in flow after `invalid_grant`. The family
+expires after `AuthServerOptions.UserRefreshTokenLifetime` (eight hours by default)
+from initial issuance. Rotating a token preserves that deadline.
+
+Refresh rechecks sign-in eligibility, the security stamp and the original scope
+grants. A refresh request can narrow the scopes in the new access token within
+that grant. If it explicitly narrows an API grant, the request must still
+include scopes that permit API access. For a PWA with a backend-for-frontend,
+keep the refresh token on the web host and give the browser a session cookie.
 
 ### Require a password change at next sign-in
 

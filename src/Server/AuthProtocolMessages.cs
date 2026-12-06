@@ -41,6 +41,9 @@ public sealed class AuthProtocolMessages
     /// <summary>The authorization code could not be accepted.</summary>
     public const string InvalidAuthorizationCode = nameof(InvalidAuthorizationCode);
 
+    /// <summary>The refresh token could not be accepted.</summary>
+    public const string InvalidRefreshToken = nameof(InvalidRefreshToken);
+
     /// <summary>The account lacks access to the product.</summary>
     public const string ProductAccessDenied = nameof(ProductAccessDenied);
 
@@ -71,7 +74,7 @@ public sealed class AuthProtocolMessages
     internal static IReadOnlyList<string> Keys { get; } =
     [
         AccountNoLongerAuthorized, ApiScopeUnavailable, ClientAssertionInvalidOrReplayed, ClientNotProvisionedForFirstPartySignIn,
-        InteractiveConsentUnavailable, InvalidAuthorizationCode, ProductAccessDenied, SignInRequired,
+        InteractiveConsentUnavailable, InvalidAuthorizationCode, InvalidRefreshToken, ProductAccessDenied, SignInRequired,
         PasswordChangeTitle, PasswordChangeHelp, PasswordChangeInvalidInput, CurrentPassword, NewPassword,
         ConfirmNewPassword, SavePasswordAndContinue
     ];

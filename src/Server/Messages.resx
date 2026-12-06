@@ -99,4 +99,6 @@
   <data name="MissingApiScopeServices" xml:space="preserve"><value>API scopes require the following missing service registrations: {0}.</value></data>
   <data name="ConflictingOidcClientRegistration" xml:space="preserve"><value>The existing OpenID Connect client has a different registration.</value></data>
   <data name="InvalidOidcRedirectUri" xml:space="preserve"><value>Use an absolute HTTPS callback or an HTTP loopback IP callback for a public client.</value></data>
+  <data name="InvalidRefreshToken" xml:space="preserve"><value>The refresh token is no longer valid.</value></data>
+  <data name="RefreshTokenStorageRequired" xml:space="preserve"><value>User refresh tokens require the authorization code flow and persistent token and authorization storage.</value></data>
 </root>

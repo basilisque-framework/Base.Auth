@@ -36,6 +36,12 @@ public sealed class AuthServerOptions
     /// <summary>Gets or sets whether to enable the client credentials grant. Defaults to true.</summary>
     public bool EnableClientCredentials { get; set; } = true;
 
+    /// <summary>Gets or sets whether explicitly authorized OpenID Connect clients can refresh user tokens.</summary>
+    public bool EnableUserRefreshTokens { get; set; }
+
+    /// <summary>Gets or sets the absolute lifetime of a refresh token family. Defaults to eight hours.</summary>
+    public TimeSpan UserRefreshTokenLifetime { get; set; } = TimeSpan.FromHours(8);
+
     /// <summary>
     /// Gets or sets whether to read API scope definitions from the runtime catalog. Defaults to false.
     /// </summary>
@@ -67,5 +73,6 @@ public sealed class AuthServerOptions
         !string.IsNullOrWhiteSpace(Audience) &&
         TokenEndpointPath.StartsWith("/", StringComparison.Ordinal) && !TokenEndpointPath.StartsWith("//", StringComparison.Ordinal) &&
         !TokenEndpointPath.Contains('?') && !TokenEndpointPath.Contains('#') &&
-        AccessTokenLifetime > TimeSpan.Zero && AccessTokenLifetime <= TimeSpan.FromMinutes(15);
+        AccessTokenLifetime > TimeSpan.Zero && AccessTokenLifetime <= TimeSpan.FromMinutes(15) &&
+        (!EnableUserRefreshTokens || UserRefreshTokenLifetime > TimeSpan.Zero);
 }

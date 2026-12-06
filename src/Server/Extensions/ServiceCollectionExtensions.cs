@@ -24,8 +24,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
+using OpenIddict.Core;
 using OpenIddict.Server;
 using OpenIddict.Validation.AspNetCore;
+using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Basilisque.Base.Auth.Server.Extensions;
 
@@ -58,7 +60,7 @@ public static class ServiceCollectionExtensions
             services.AddOpenIddict().AddServer(options =>
             {
                 options.AllowClientCredentialsFlow();
-                // Custom scopes are resolved at request time. Base.Auth checks scope grants for both supported flows.
+                // Custom scopes are resolved at request time by Base.Auth.
                 options.DisableScopeValidation();
                 options.IgnoreScopePermissions();
                 options.DisableAccessTokenEncryption();
@@ -70,7 +72,23 @@ public static class ServiceCollectionExtensions
                     .AddFilter<OpenIddictServerHandlerFilters.RequireClientAssertionPrincipal>()
                     .UseScopedHandler<ClientAssertionReplayHandler>()
                     .SetOrder(int.MaxValue - 100_000));
+                options.AddEventHandler<OpenIddictServerEvents.ProcessSignInContext>(handler => handler
+                    .AddFilter<OpenIddictServerHandlerFilters.RequireDegradedModeDisabled>()
+                    .AddFilter<OpenIddictServerHandlerFilters.RequireTokenStorageEnabled>()
+                    .UseScopedHandler<UserRefreshTokenRedemption>()
+                    .SetOrder(OpenIddictServerHandlers.RedeemTokenEntry.Descriptor.Order));
+                options.AddEventHandler<OpenIddictServerEvents.ValidateTokenContext>(handler => handler
+                    .AddFilter<OpenIddictServerHandlerFilters.RequireDegradedModeDisabled>()
+                    .AddFilter<OpenIddictServerHandlerFilters.RequireTokenStorageEnabled>()
+                    .AddFilter<OpenIddictServerHandlerFilters.RequireTokenIdResolved>()
+                    .UseScopedHandler<UserRefreshTokenRedemption>()
+                    .SetOrder(OpenIddictServerHandlers.Protection.ValidateTokenEntry.Descriptor.Order - 500));
                 configureOpenIddict(options);
+            });
+            services.AddOptions<OpenIddictCoreOptions>().PostConfigure<IOptions<AuthServerOptions>>((core, settings) =>
+            {
+                if (settings.Value.EnableUserRefreshTokens)
+                    core.DisableEntityCaching = true;
             });
             services.AddOptions<OpenIddictServerOptions>().Configure<IOptions<AuthServerOptions>>((protocol, settings) =>
             {
@@ -78,8 +96,25 @@ public static class ServiceCollectionExtensions
                 protocol.TokenEndpointUris.Add(new Uri(settings.Value.TokenEndpointPath.TrimStart('/'), UriKind.Relative));
                 protocol.AccessTokenLifetime = settings.Value.AccessTokenLifetime;
                 if (!settings.Value.EnableClientCredentials)
-                    protocol.GrantTypes.Remove(OpenIddict.Abstractions.OpenIddictConstants.GrantTypes.ClientCredentials);
-            });
+                    protocol.GrantTypes.Remove(GrantTypes.ClientCredentials);
+                if (settings.Value.EnableUserRefreshTokens)
+                {
+                    if (protocol.EnableDegradedMode || protocol.DisableTokenStorage || protocol.DisableAuthorizationStorage)
+                    {
+                        throw new InvalidOperationException(Messages.RefreshTokenStorageRequired);
+                    }
+
+                    protocol.GrantTypes.Add(GrantTypes.RefreshToken);
+                    protocol.Scopes.Add(Scopes.OfflineAccess);
+                    protocol.RefreshTokenLifetime = settings.Value.UserRefreshTokenLifetime;
+                    protocol.RefreshTokenReuseLeeway = null;
+                    protocol.DisableRollingRefreshTokens = false;
+                    protocol.DisableSlidingRefreshTokenExpiration = true;
+                    protocol.Handlers.Remove(OpenIddictServerHandlers.RedeemTokenEntry.Descriptor);
+                }
+            }).Validate<IOptions<AuthServerOptions>>((protocol, settings) =>
+                !settings.Value.EnableUserRefreshTokens || protocol.GrantTypes.Contains(GrantTypes.AuthorizationCode),
+                Messages.RefreshTokenStorageRequired);
             return services;
         }
 

@@ -25,6 +25,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using OpenIddict.Abstractions;
+using OpenIddict.Server;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -45,6 +46,7 @@ public sealed class LocalUserTests
     private const string ClientId = "user-client";
     private const string Redirect = "https://client.example/callback";
     private const string Verifier = "test-code-verifier-with-at-least-43-characters";
+    private const string WebClientSecret = "first-party-web-integration-test-secret";
 
     /// <summary>Checks that an identical confidential client registration can be repeated.</summary>
     [Test]
@@ -108,6 +110,123 @@ public sealed class LocalUserTests
         await Assert.That(jwt.GetClaim("actor_type").Value).IsEqualTo("user");
         await Assert.That(jwt.TryGetClaim("context_id", out var contextClaim) ? contextClaim.Value : null).IsEqualTo(contextId);
         await Assert.That(jwt.TryGetClaim("base_auth.local_security_stamp", out _)).IsFalse();
+    }
+
+    /// <summary>Checks that both public and confidential user clients can rotate an opted-in refresh token.</summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task RefreshAsync_ShouldReturnNewToken_ForAnOptedInClient(bool confidential)
+    {
+        // Arrange
+        await using var environment = await createRefreshEnvironmentAsync();
+        var refreshToken = await issueRefreshTokenAsync(environment, confidential);
+
+        // Act
+        using var response = await refreshAsync(environment, refreshToken, confidential);
+
+        // Assert
+        response.EnsureSuccessStatusCode();
+        var rotated = await readRefreshTokenAsync(response);
+        await Assert.That(rotated == refreshToken).IsFalse();
+    }
+
+    /// <summary>Checks that a reused refresh token invalidates its active successor.</summary>
+    [Test]
+    public async Task RefreshAsync_ShouldInvalidateSuccessor_WhenPreviousTokenIsReused()
+    {
+        // Arrange
+        await using var environment = await createRefreshEnvironmentAsync();
+        var refreshToken = await issueRefreshTokenAsync(environment);
+        using var rotation = await refreshAsync(environment, refreshToken);
+        var successor = await readRefreshTokenAsync(rotation);
+        using var replay = await refreshAsync(environment, refreshToken);
+        await Assert.That(replay.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+
+        // Act
+        using var response = await refreshAsync(environment, successor);
+
+        // Assert
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        await Assert.That(body.RootElement.GetProperty("error").GetString()).IsEqualTo(Errors.InvalidGrant);
+    }
+
+    /// <summary>Checks that concurrent requests can redeem a refresh token at most once.</summary>
+    [Test]
+    public async Task RefreshAsync_ShouldSucceedOnce_WhenTwoRequestsReachRedemptionTogether()
+    {
+        // Arrange
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var arrivals = 0;
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true,
+            configureServices: services =>
+            {
+                services.Configure<AuthServerOptions>(options => options.EnableUserRefreshTokens = true);
+                services.AddOpenIddict().AddServer(options =>
+                    options.AddEventHandler<OpenIddictServerEvents.ProcessSignInContext>(handler => handler
+                        .SetOrder(OpenIddictServerHandlers.RedeemTokenEntry.Descriptor.Order - 500)
+                        .UseInlineHandler(async context =>
+                        {
+                            if (context.Request?.IsRefreshTokenGrantType() != true)
+                                return;
+                            if (Interlocked.Increment(ref arrivals) == 2)
+                                ready.SetResult();
+                            await ready.Task.WaitAsync(TimeSpan.FromSeconds(15), context.CancellationToken);
+                        })));
+            });
+        var refreshToken = await issueRefreshTokenAsync(environment);
+
+        // Act
+        var responses = await Task.WhenAll(refreshAsync(environment, refreshToken), refreshAsync(environment, refreshToken));
+
+        // Assert
+        using var first = responses[0];
+        using var second = responses[1];
+        await Assert.That(responses.Count(response => response.StatusCode == HttpStatusCode.OK)).IsEqualTo(1);
+        await Assert.That(responses.Count(response => response.StatusCode == HttpStatusCode.BadRequest)).IsEqualTo(1);
+    }
+
+    /// <summary>Checks that a refresh token grant uses the current permissions of the user.</summary>
+    [Test]
+    public async Task RefreshAsync_ShouldRejectGrant_WhenScopePermissionWasRevoked()
+    {
+        // Arrange
+        await using var environment = await createRefreshEnvironmentAsync(apiScopes: true);
+        var userId = await provisionAsync(environment, apiScope: "reports", allowRefreshTokens: true);
+        await configureReportScope(environment, userId);
+        var code = await authorizeAsync(environment, "openid offline_access reports");
+        using var initial = await exchangeAsync(environment, code, Verifier);
+        var refreshToken = await readRefreshTokenAsync(initial);
+        await using var scope = environment.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IPermissionManagement>().DeleteRole("reader");
+
+        // Act
+        using var response = await refreshAsync(environment, refreshToken);
+
+        // Assert
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        await Assert.That(body.RootElement.GetProperty("error").GetString()).IsEqualTo(Errors.InvalidGrant);
+    }
+
+    /// <summary>Checks that both the server and the client have to opt in to offline access.</summary>
+    [Test]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    public async Task AuthorizeAsync_ShouldRejectOfflineAccess_WithoutBothOptIns(bool serverEnabled, bool clientEnabled)
+    {
+        // Arrange
+        await using var environment = await ProtocolTestEnvironment.CreateAsync(localUsers: true,
+            configureServices: services => services.Configure<AuthServerOptions>(options => options.EnableUserRefreshTokens = serverEnabled));
+        await provisionAsync(environment, allowRefreshTokens: clientEnabled);
+        using var request = new HttpRequestMessage(HttpMethod.Get, authorizationUrl("openid offline_access"));
+        request.Headers.Add("Cookie", await signInAsync(environment));
+
+        // Act
+        using var response = await environment.Http.SendAsync(request);
+
+        // Assert
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest)
+            .Because(await response.Content.ReadAsStringAsync());
     }
 
     /// <summary>Checks that a token with a user identity can authorize the API without a context claim.</summary>
@@ -399,15 +518,21 @@ public sealed class LocalUserTests
     }
 
     private static async Task<string> provisionAsync(ProtocolTestEnvironment environment,
-        string? contextId = ProtocolTestEnvironment.ContextId, string? apiScope = null)
+        string? contextId = ProtocolTestEnvironment.ContextId, string? apiScope = null, bool allowRefreshTokens = false,
+        bool confidential = false)
     {
         await using var scope = environment.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<LocalUser>>();
         var user = new LocalUser { UserName = Email, Email = Email, ContextId = contextId };
         await ensureSuccessAsync(users.CreateAsync(user, Password));
         var registry = scope.ServiceProvider.GetRequiredService<IOidcClientRegistry>();
-        await registry.RegisterPublicClientAsync(ClientId, new Uri(Redirect),
-            apiScope is null ? [] : [apiScope], allowUnscopedApiAccess: true);
+        string[] apiScopes = apiScope is null ? [] : [apiScope];
+        if (confidential)
+            await registry.RegisterWebClientAsync(ClientId, new Uri(Redirect), WebClientSecret, apiScopes,
+                allowUnscopedApiAccess: true, allowRefreshTokens: allowRefreshTokens);
+        else
+            await registry.RegisterPublicClientAsync(ClientId, new Uri(Redirect), apiScopes,
+                allowUnscopedApiAccess: true, allowRefreshTokens: allowRefreshTokens);
         return user.Id.ToString("D");
     }
 
@@ -482,15 +607,54 @@ public sealed class LocalUserTests
         => response.Headers.GetValues("Set-Cookie").Select(value => value.Split(';')[0])
             .Single(value => value.StartsWith(name + "=", StringComparison.Ordinal) && value.Length > name.Length + 1);
 
-    private static Task<HttpResponseMessage> exchangeAsync(ProtocolTestEnvironment environment, string code, string verifier)
-        => environment.Http.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+    private static Task<HttpResponseMessage> exchangeAsync(ProtocolTestEnvironment environment, string code, string verifier,
+        bool confidential = false)
+        => postUserGrantAsync(environment, confidential, new Dictionary<string, string>
         {
             ["grant_type"] = "authorization_code",
             ["client_id"] = ClientId,
             ["redirect_uri"] = Redirect,
             ["code"] = code,
             ["code_verifier"] = verifier
-        }));
+        });
+
+    private static Task<ProtocolTestEnvironment> createRefreshEnvironmentAsync(bool apiScopes = false)
+        => ProtocolTestEnvironment.CreateAsync(localUsers: true, apiScopes: apiScopes,
+            configureServices: services => services.Configure<AuthServerOptions>(options => options.EnableUserRefreshTokens = true));
+
+    private static async Task<string> issueRefreshTokenAsync(ProtocolTestEnvironment environment, bool confidential = false)
+    {
+        await provisionAsync(environment, allowRefreshTokens: true, confidential: confidential);
+        var code = await authorizeAsync(environment, "openid offline_access");
+        using var response = await exchangeAsync(environment, code, Verifier, confidential);
+        return await readRefreshTokenAsync(response);
+    }
+
+    private static async Task<string> readRefreshTokenAsync(HttpResponseMessage response)
+    {
+        var content = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException(content);
+        using var body = JsonDocument.Parse(content);
+        return body.RootElement.GetProperty("refresh_token").GetString()!;
+    }
+
+    private static Task<HttpResponseMessage> refreshAsync(ProtocolTestEnvironment environment, string refreshToken, bool confidential = false)
+        => postUserGrantAsync(environment, confidential, new Dictionary<string, string>
+        {
+            ["grant_type"] = "refresh_token",
+            ["client_id"] = ClientId,
+            ["refresh_token"] = refreshToken
+        });
+
+    private static async Task<HttpResponseMessage> postUserGrantAsync(ProtocolTestEnvironment environment, bool confidential,
+        Dictionary<string, string> parameters)
+    {
+        if (confidential)
+            parameters["client_secret"] = WebClientSecret;
+        using var content = new FormUrlEncodedContent(parameters);
+        return await environment.Http.PostAsync("/connect/token", content);
+    }
 
     private static async Task ensureSuccessAsync(Task<IdentityResult> operation)
     {

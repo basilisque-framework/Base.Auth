@@ -31,18 +31,20 @@ internal sealed class OidcClientRegistry : IOidcClientRegistry
     }
 
     public ValueTask RegisterWebClientAsync(string clientId, Uri redirectUri, string clientSecret,
-        IEnumerable<string>? apiScopes = null, bool allowUnscopedApiAccess = false, CancellationToken cancellationToken = default)
+        IEnumerable<string>? apiScopes = null, bool allowUnscopedApiAccess = false, CancellationToken cancellationToken = default,
+        bool allowRefreshTokens = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(clientSecret);
-        return registerAsync(clientId, redirectUri, clientSecret, apiScopes, allowUnscopedApiAccess, cancellationToken);
+        return registerAsync(clientId, redirectUri, clientSecret, apiScopes, allowUnscopedApiAccess, allowRefreshTokens, cancellationToken);
     }
 
     public ValueTask RegisterPublicClientAsync(string clientId, Uri redirectUri,
-        IEnumerable<string>? apiScopes = null, bool allowUnscopedApiAccess = false, CancellationToken cancellationToken = default)
-        => registerAsync(clientId, redirectUri, null, apiScopes, allowUnscopedApiAccess, cancellationToken);
+        IEnumerable<string>? apiScopes = null, bool allowUnscopedApiAccess = false, CancellationToken cancellationToken = default,
+        bool allowRefreshTokens = false)
+        => registerAsync(clientId, redirectUri, null, apiScopes, allowUnscopedApiAccess, allowRefreshTokens, cancellationToken);
 
     private async ValueTask registerAsync(string clientId, Uri redirectUri, string? clientSecret,
-        IEnumerable<string>? apiScopes, bool allowUnscopedApiAccess, CancellationToken cancellationToken)
+        IEnumerable<string>? apiScopes, bool allowUnscopedApiAccess, bool allowRefreshTokens, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(clientId);
         ArgumentNullException.ThrowIfNull(redirectUri);
@@ -66,6 +68,8 @@ internal sealed class OidcClientRegistry : IOidcClientRegistry
             Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code]);
         if (allowUnscopedApiAccess)
             descriptor.Permissions.Add(BaseAuthClientPermissions.UnscopedApiAccess);
+        if (allowRefreshTokens)
+            descriptor.Permissions.Add(Permissions.GrantTypes.RefreshToken);
         foreach (var name in apiScopes ?? [])
             descriptor.Permissions.Add(Permissions.Prefixes.Scope + new ApiScope(name).Name);
 
