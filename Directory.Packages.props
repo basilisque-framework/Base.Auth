@@ -24,12 +24,12 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <DotNetPackageVersion>10.0.15</DotNetPackageVersion>
+    <DotNetPackageVersion>10.0.16</DotNetPackageVersion>
     <NpgsqlEntityFrameworkCoreVersion>10.0.4</NpgsqlEntityFrameworkCoreVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
-    <DotNetPackageVersion>11.0.0</DotNetPackageVersion>
+    <DotNetPackageVersion>11.0.1</DotNetPackageVersion>
     <NpgsqlEntityFrameworkCoreVersion>11.0.0</NpgsqlEntityFrameworkCoreVersion>
   </PropertyGroup>
 
@@ -46,6 +46,8 @@
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.AspNetCore.Identity.UI" Version="$(DotNetPackageVersion)" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="$(DotNetPackageVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Identity.Core" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Abstractions" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="$(DotNetPackageVersion)" />
