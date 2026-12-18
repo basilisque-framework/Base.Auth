@@ -36,6 +36,7 @@ public static class LocalUserServiceCollectionExtensions
         public IdentityBuilder AddBaseAuthLocalUsers(Action<IdentityOptions>? configure = null)
         {
             services.TryAddScoped<ILocalUserAdmission, LocalUserAdmission>();
+            services.TryAddScoped<IPasswordHasher<LocalUser>, Argon2idPasswordHasher>();
             services.AddAntiforgery();
             var authentication = services.AddAuthentication();
             authentication.AddIdentityCookies();

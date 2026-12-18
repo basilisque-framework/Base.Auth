@@ -52,6 +52,7 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Options" Version="$(DotNetPackageVersion)" />
+    <PackageVersion Include="Geralt" Version="4.5.1" />
     <!--<PackageVersion Include="Basilisque.Base.Service" Version="1.1.0-CI00002" />-->
 
     <!-- client -->

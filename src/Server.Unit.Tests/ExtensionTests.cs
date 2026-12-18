@@ -18,6 +18,7 @@ using Basilisque.Base.Auth.Authorization.Abstractions;
 using Basilisque.Base.Auth.Server.Configuration;
 using Basilisque.Base.Auth.Server.Extensions;
 using Basilisque.Base.Auth.Server.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -27,6 +28,48 @@ namespace Basilisque.Base.Auth.Server.Unit.Tests;
 [Category("Unit")]
 public sealed class ExtensionTests
 {
+    /// <summary>Confirms that the local account module installs the Argon2id password hasher.</summary>
+    [Test]
+    public async Task AddBaseAuthLocalUsers_ShouldUseArgon2id_ByDefault()
+    {
+        var services = new ServiceCollection();
+        services.AddBaseAuthLocalUsers();
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<LocalUser>>();
+
+        await Assert.That(hasher is Argon2idPasswordHasher).IsTrue();
+    }
+
+    /// <summary>Confirms a local password survives the Argon2id hash and verification round trip.</summary>
+    [Test]
+    public async Task HashPassword_ShouldProduceVerifiableArgon2idHash_ForLocalUsers()
+    {
+        var hasher = new Argon2idPasswordHasher();
+        var user = new LocalUser();
+        const string password = "Base.Auth test password & Grüße";
+
+        var hash = hasher.HashPassword(user, password);
+
+        await Assert.That(hash.StartsWith("$argon2id$v=19$m=65536,t=3,p=1$", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(hasher.VerifyHashedPassword(user, hash, password)).IsEqualTo(PasswordVerificationResult.Success);
+    }
+
+    /// <summary>Confirms that Geralt can read the encoded hashes written by the previous binding.</summary>
+    [Test]
+    public async Task VerifyHashedPassword_ShouldAcceptArgon2idHash_FromPreviousBinding()
+    {
+        var hasher = new Argon2idPasswordHasher();
+        var user = new LocalUser();
+        const string password = "Base.Auth test password & Grüße";
+        const string hash = "$argon2id$v=19$m=65536,t=3,p=1$BlC0hNdy+TAeU6YuQMJQRA$PMCG1UkeFA6THN0BqRoKlTnFI/Ji1/kLMAGUhbs61k4";
+
+        var result = hasher.VerifyHashedPassword(user, hash, password);
+
+        await Assert.That(result).IsEqualTo(PasswordVerificationResult.Success);
+    }
+
     /// <summary>Preserves a product mapper supplied before the Base.Auth defaults.</summary>
     [Test]
     public async Task AddBaseAuthServer_ShouldPreserveProductMapper_InExplicitRegistration()

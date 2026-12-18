@@ -31,6 +31,7 @@
     <PackageReference Include="OpenIddict.Validation.AspNetCore" />
     <PackageReference Include="OpenIddict.Validation.ServerIntegration" />
     <PackageReference Include="OpenIddict.Validation.SystemNetHttp" />
+    <PackageReference Include="Geralt" />
     <!--<PackageReference Include="Basilisque.Base.Service" />-->
   </ItemGroup>
 

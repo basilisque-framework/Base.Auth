@@ -20,6 +20,11 @@ recovery tokens, and authenticator-based two-factor sign-in. OpenIddict handles 
 authorization request, code exchange, and token issuance. The local admission service
 resolves the account to a stable product user ID and, when assigned, an application context.
 
+Local accounts use Argon2id through Geralt and libsodium. The default uses 64 MiB of memory
+and three passes. The encoded password hash includes the salt and cost parameters.
+Applications with hashes from pre-release builds can reset those passwords or
+register a transition `IPasswordHasher<LocalUser>` before calling `AddBaseAuthLocalUsers()`.
+
 ## Integrate the host
 
 Register [Base.Auth's OpenIddict server and API validation](m2m.md#integrate-an-aspnet-core-host)
